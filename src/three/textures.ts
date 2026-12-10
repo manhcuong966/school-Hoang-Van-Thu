@@ -387,7 +387,163 @@ export function createUniformTorsoTexture(uniformId: UniformId, maxAniso: number
   return configureColorTexture(new THREE.CanvasTexture(canvas), maxAniso);
 }
 
-export function createOutfitTorsoTexture(outfitId: OutfitId, maxAniso: number): THREE.CanvasTexture {
+export function createSleevePatternTexture(
+  outfitId: OutfitId,
+  maxAniso: number
+): THREE.CanvasTexture | null {
+  if (
+    outfitId !== 'plaid_red_jeans' &&
+    outfitId !== 'dior_black_bag' &&
+    outfitId !== 'stripe_grey_white'
+  ) {
+    return null;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  if (outfitId === 'plaid_red_jeans') {
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    for (let i = 0; i < 256; i += 48) {
+      ctx.fillRect(i, 0, 18, 256);
+      ctx.fillRect(0, i, 256, 18);
+    }
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.22)';
+    for (let i = 24; i < 256; i += 48) {
+      ctx.fillRect(i, 0, 3, 256);
+      ctx.fillRect(0, i, 256, 3);
+    }
+  } else if (outfitId === 'dior_black_bag') {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 18px serif';
+    ctx.textAlign = 'center';
+    for (let y = 20; y < 256; y += 34) {
+      for (let x = 22; x < 256; x += 48) {
+        ctx.save();
+        ctx.translate(x + ((y / 34) % 2 === 0 ? 0 : 20), y);
+        ctx.rotate(-0.3);
+        ctx.fillText('Dior', 0, 0);
+        ctx.restore();
+      }
+    }
+  } else if (outfitId === 'stripe_grey_white') {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#9ca3af';
+    for (let y = 0; y < 256; y += 22) {
+      ctx.fillRect(0, y, 256, 11);
+    }
+  }
+
+  return configureColorTexture(new THREE.CanvasTexture(canvas), maxAniso);
+}
+
+function drawManifestHeartGraphic(
+  ctx: CanvasRenderingContext2D,
+  accentColor: string,
+  customText: string,
+  defaultTag: string,
+  faceSide: 'front' | 'back'
+) {
+  // Light heather grey sweatshirt base
+  ctx.fillStyle = '#e5e7eb';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+  for (let i = 0; i < 420; i++) {
+    const sx = (i * 73) % 512;
+    const sy = (i * 137) % 512;
+    ctx.fillRect(sx, sy, 3, 3);
+  }
+  // Crewneck ribbed collar & bottom hem band
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(256, 12, 74, 0.08 * Math.PI, 0.92 * Math.PI);
+  ctx.stroke();
+  ctx.fillStyle = '#d1d5db';
+  ctx.fillRect(0, 466, 512, 46);
+
+  const displayCustom = (customText || '').trim().slice(0, 24) || defaultTag;
+
+  if (faceSide === 'front') {
+    // Chest cursive custom name badge on left chest (mirror of user photo)
+    ctx.fillStyle = accentColor;
+    ctx.textAlign = 'center';
+    ctx.save();
+    ctx.translate(332, 168);
+    ctx.rotate(-0.14);
+    ctx.font = 'italic 700 32px Georgia, serif';
+    ctx.fillText(displayCustom.slice(0, 18), 0, 0);
+    ctx.restore();
+
+    // Subtle tiny heart below neckline
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.arc(248, 108, 7, 0, Math.PI * 2);
+    ctx.arc(264, 108, 7, 0, Math.PI * 2);
+    ctx.lineTo(256, 124);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Iconic warped heart typography on the back: MANIFEST / MORE / LOVE
+    ctx.fillStyle = accentColor;
+    ctx.textAlign = 'center';
+
+    ctx.save();
+    ctx.translate(182, 165);
+    ctx.rotate(-0.18);
+    ctx.scale(0.9, 1.35);
+    ctx.font = '900 44px Outfit, sans-serif';
+    ctx.fillText('MANI', 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(330, 165);
+    ctx.rotate(0.18);
+    ctx.scale(0.9, 1.35);
+    ctx.font = '900 44px Outfit, sans-serif';
+    ctx.fillText('FEST', 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(256, 258);
+    ctx.scale(1.18, 1.25);
+    ctx.font = '900 66px Outfit, sans-serif';
+    ctx.fillText('MORE', 0, 0);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(256, 336);
+    ctx.scale(0.95, 1.15);
+    ctx.font = '900 58px Outfit, sans-serif';
+    ctx.fillText('LOVE', 0, 0);
+    ctx.restore();
+
+    // Small heart tip under LOVE + user's custom couple name
+    ctx.beginPath();
+    ctx.moveTo(222, 350);
+    ctx.lineTo(290, 350);
+    ctx.lineTo(256, 386);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.font = 'italic 700 28px Georgia, serif';
+    ctx.fillText(displayCustom, 256, 434);
+  }
+}
+
+export function createOutfitTorsoTexture(
+  outfitId: OutfitId,
+  maxAniso: number,
+  customText = '',
+  faceSide: 'front' | 'back' = 'front'
+): THREE.CanvasTexture {
   if (outfitId === 'school_uniform') {
     return createUniformTorsoTexture('white_246', maxAniso);
   }
@@ -724,6 +880,266 @@ export function createOutfitTorsoTexture(outfitId: OutfitId, maxAniso: number): 
     }
     ctx.fillStyle = '#dc2626';
     ctx.fillRect(0, 405, 512, 46);
+  } else if (outfitId === 'nfc_black_tee') {
+    // Img 6: Black tee with gradient repeating NFC letters
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, 512, 512);
+    const letters = ['N', 'F', 'C'];
+    ctx.textAlign = 'center';
+    ctx.font = '800 24px Georgia, serif';
+    for (let row = 0; row < 10; row++) {
+      const alpha = Math.min(0.75, 0.06 + row * 0.075);
+      ctx.fillStyle = `rgba(229, 231, 235, ${alpha.toFixed(2)})`;
+      const y = 215 + row * 30;
+      for (let col = 0; col < 15; col++) {
+        const ch = letters[(col + row) % 3];
+        ctx.fillText(ch, 24 + col * 33, y);
+      }
+    }
+  } else if (outfitId === 'lv_white_red') {
+    // Img 7: White tee with red dripping Louis Vuitton front & crossbody strap
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 512, 512);
+    if (faceSide === 'front') {
+      ctx.fillStyle = '#dc2626';
+      ctx.textAlign = 'center';
+      ctx.font = 'italic 800 54px Georgia, serif';
+      ctx.fillText('Louis', 256, 138);
+      ctx.fillText('Vuitton', 256, 198);
+      // Red drips + monogram charms
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 4;
+      [158, 212, 268, 336].forEach((dx, idx) => {
+        const endY = 258 + (idx % 2) * 32;
+        ctx.beginPath();
+        ctx.moveTo(dx, 206);
+        ctx.lineTo(dx, endY);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(dx, endY + 8, 8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else {
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.25)';
+      ctx.fillRect(110, 120, 290, 220);
+    }
+    // Signature green-red-green crossbody strap
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(115, 0);
+    ctx.lineTo(155, 0);
+    ctx.lineTo(430, 512);
+    ctx.lineTo(390, 512);
+    ctx.closePath();
+    ctx.fillStyle = '#15803d';
+    ctx.fill();
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(135, 0);
+    ctx.lineTo(410, 512);
+    ctx.stroke();
+    ctx.restore();
+  } else if (outfitId === 'plaid_red_jeans') {
+    // Img 8: Red/black tartan plaid long sleeve button shirt
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    for (let i = 0; i < 512; i += 72) {
+      ctx.fillRect(i, 0, 26, 512);
+      ctx.fillRect(0, i, 512, 26);
+    }
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.24)';
+    for (let i = 36; i < 512; i += 72) {
+      ctx.fillRect(i, 0, 4, 512);
+      ctx.fillRect(0, i, 512, 4);
+    }
+    if (faceSide === 'front') {
+      // Button placket + chest pockets + gold accent patch
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(240, 0, 32, 512);
+      ctx.fillStyle = '#0f172a';
+      for (let y = 65; y < 480; y += 64) {
+        ctx.beginPath();
+        ctx.arc(256, y, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(72, 130, 128, 118);
+      ctx.strokeRect(312, 130, 128, 118);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(326, 102, 76, 18);
+    }
+  } else if (outfitId === 'burgundy_paris') {
+    // Img 9: Deep burgundy AIR PARIS oversized tee
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 4;
+    ctx.fillStyle = '#111827';
+    ctx.textAlign = 'center';
+    ctx.font = '900 72px Outfit, sans-serif';
+    ctx.fillText('P   R S', 256, 226);
+    ctx.strokeText('P   R S', 256, 226);
+    // Gold-outlined basketball jumper silhouette in center
+    ctx.fillStyle = '#ca8a04';
+    ctx.beginPath();
+    ctx.arc(224, 152, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(224, 166);
+    ctx.lineTo(224, 218);
+    ctx.lineTo(192, 265);
+    ctx.moveTo(224, 218);
+    ctx.lineTo(256, 260);
+    ctx.moveTo(224, 182);
+    ctx.lineTo(186, 132);
+    ctx.moveTo(224, 182);
+    ctx.lineTo(260, 162);
+    ctx.stroke();
+  } else if (outfitId === 'dior_black_bag') {
+    // Img 10: Black tee + small white DIOR chest print + silver chain strap
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 512, 512);
+    if (faceSide === 'front') {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 34px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('DIOR', 256, 118);
+    }
+    // Silver chain strap
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 10;
+    ctx.setLineDash([12, 6]);
+    ctx.beginPath();
+    ctx.moveTo(370, 0);
+    ctx.lineTo(135, 512);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (outfitId === 'est1992_grunge') {
+    // Img 11: Black tee with white distressed rectangular blocks EST 1992
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, 512, 512);
+    const drawBlockRow = (text: string, y: number, h: number) => {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(26, y, 460, h);
+      ctx.fillStyle = '#111827';
+      ctx.textAlign = 'center';
+      ctx.font = `900 ${Math.round(h * 0.78)}px Impact, Outfit, sans-serif`;
+      ctx.fillText(text, 256, y + h * 0.8);
+      // Grunge vertical gaps
+      for (let gx = 80; gx < 460; gx += 62) {
+        ctx.fillRect(gx, y, 4, h);
+      }
+    };
+    drawBlockRow('ALEXANDER', 54, 62);
+    drawBlockRow('MCQUEEN', 124, 62);
+    drawBlockRow('EST 1992', 194, 64);
+  } else if (outfitId === 'stripe_grey_white') {
+    // Img 12: Grey & white horizontal striped long-sleeve top
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#9ca3af';
+    for (let y = 0; y < 512; y += 36) {
+      ctx.fillRect(0, y, 512, 18);
+    }
+  } else if (outfitId === 'babydoll_white') {
+    // Img 13: White square-neck puff babydoll blouse + front bow ties + pink bag straps
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 512, 512);
+    // Pastel pink backpack straps
+    ctx.fillStyle = '#f9a8d4';
+    ctx.fillRect(72, 0, 32, 340);
+    ctx.fillRect(408, 0, 32, 340);
+    if (faceSide === 'front') {
+      // Soft neckline shadow & ruched pleats
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(160, 0, 192, 62);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3;
+      for (let x = 140; x <= 372; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, 78);
+        ctx.lineTo(x, 420);
+        ctx.stroke();
+      }
+      // Delicate white bow ribbon at center chest
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(256, 84);
+      ctx.lineTo(232, 240);
+      ctx.moveTo(256, 84);
+      ctx.lineTo(280, 240);
+      ctx.stroke();
+    }
+  } else if (outfitId === 'ontop_green') {
+    // Img 14: Forest pine green ONTOP EVERYDAY tee
+    ctx.fillStyle = '#123826';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    if (faceSide === 'front') {
+      ctx.font = '900 58px Outfit, sans-serif';
+      ctx.fillText('ONTOP', 256, 175);
+      ctx.font = '700 18px Outfit, sans-serif';
+      ctx.fillText('WORLDWIDE', 256, 206);
+    } else {
+      ctx.font = '900 48px Outfit, sans-serif';
+      ctx.fillText('"ONTOP"', 256, 155);
+      ctx.font = '700 16px Outfit, sans-serif';
+      ctx.fillText('ON TOP EVERYWHERE', 256, 195);
+      ctx.font = '900 52px Outfit, sans-serif';
+      ctx.fillText('EVERYDAY', 256, 265);
+    }
+  } else if (outfitId === 'sweetness_cat') {
+    // Img 15: White boxy SWEETNESS tee with peeking cat eyes & pink ears
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#b91c1c';
+    ctx.textAlign = 'center';
+    ctx.font = '900 46px Impact, Outfit, sans-serif';
+    ctx.fillText('SWEETNESS', 256, 180);
+    // Cat ears
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 3;
+    [214, 298].forEach((ex) => {
+      ctx.beginPath();
+      ctx.moveTo(ex - 26, 182);
+      ctx.lineTo(ex, 128);
+      ctx.lineTo(ex + 26, 182);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.moveTo(ex - 14, 176);
+      ctx.lineTo(ex, 144);
+      ctx.lineTo(ex + 14, 176);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+    });
+    // Peeking yellow cat eyes with black vertical pupils
+    [224, 288].forEach((cx) => {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, 205, 19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.ellipse(cx, 205, 7, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (outfitId === 'couple_brown_heart') {
+    // Img 16: Couple grey crewneck + dark brown heart + custom name
+    drawManifestHeartGraphic(ctx, '#4a2511', customText, 'Couple 8A3', faceSide);
+  } else if (outfitId === 'couple_red_heart') {
+    // Img 17: Couple grey crewneck + crimson red heart + custom name & date
+    drawManifestHeartGraphic(ctx, '#991b1b', customText, 'Văn Vũ 28.09', faceSide);
   } else {
     // formal_suit
     ctx.fillStyle = '#0f172a';

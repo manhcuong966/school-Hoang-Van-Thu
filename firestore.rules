@@ -46,7 +46,7 @@ service cloud.firestore {
     function isValidStudent(data, uidParam) {
       return data.keys().hasAll([
           'uid', 'studentName', 'isClassMember', 'gender', 'hairStyle', 'hasGlasses', 'skinTone',
-          'equippedUniform', 'equippedOutfit', 'equippedVehicle', 'equippedSupply',
+          'equippedUniform', 'equippedOutfit', 'customShirtText', 'equippedVehicle', 'equippedSupply',
           'isDelinquent', 'wearingHelmet',
           'ownedUniforms', 'ownedOutfits', 'ownedVehicles', 'ownedSupplies', 'ownedStartups',
           'money', 'energy', 'studyBuffLessons', 'xp', 'level', 'goodPoints',
@@ -57,7 +57,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'uid', 'studentName', 'isClassMember', 'gender', 'hairStyle', 'hasGlasses', 'skinTone',
-          'equippedUniform', 'equippedOutfit', 'equippedVehicle', 'equippedSupply',
+          'equippedUniform', 'equippedOutfit', 'customShirtText', 'equippedVehicle', 'equippedSupply',
           'isDelinquent', 'wearingHelmet',
           'ownedUniforms', 'ownedOutfits', 'ownedVehicles', 'ownedSupplies', 'ownedStartups',
           'money', 'energy', 'studyBuffLessons', 'xp', 'level', 'goodPoints',
@@ -75,13 +75,14 @@ service cloud.firestore {
         data.hasGlasses is bool &&
         data.skinTone is string && data.skinTone.size() > 0 && data.skinTone.size() <= 20 &&
         data.equippedUniform in ['white_246', 'green_35', 'vip_8a3'] &&
-        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit', 'ethnic_lolo', 'ethnic_tay_nung', 'ethnic_hmong', 'ethnic_dao'] &&
-        data.equippedVehicle in ['walk', 'bike', 'scooter', 'motorbike', 'car', 'plane'] &&
+        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit', 'ethnic_lolo', 'ethnic_tay_nung', 'ethnic_hmong', 'ethnic_dao', 'nfc_black_tee', 'lv_white_red', 'plaid_red_jeans', 'burgundy_paris', 'dior_black_bag', 'est1992_grunge', 'stripe_grey_white', 'babydoll_white', 'ontop_green', 'sweetness_cat', 'couple_brown_heart', 'couple_red_heart'] &&
+        data.customShirtText is string && data.customShirtText.size() <= 24 &&
+        data.equippedVehicle in ['walk', 'bike', 'ebike', 'scooter', 'motorbike', 'car', 'plane'] &&
         data.equippedSupply in ['basic_books', 'casio_kit', 'ergonomic_bag', 'ipad_pro', 'ar_workstation'] &&
         data.isDelinquent is bool &&
         data.wearingHelmet is bool &&
         isValidStringList(data.ownedUniforms, 10) &&
-        isValidStringList(data.ownedOutfits, 24) &&
+        isValidStringList(data.ownedOutfits, 36) &&
         isValidStringList(data.ownedVehicles, 10) &&
         isValidStringList(data.ownedSupplies, 10) &&
         isValidStringList(data.ownedStartups, 10) &&
@@ -122,7 +123,7 @@ service cloud.firestore {
         data.level is number && data.level >= 1 && data.level <= 200 &&
         data.weeklyScore is number && data.weeklyScore >= 0 && data.weeklyScore <= 10000000 &&
         data.goodPoints is number && data.goodPoints >= 0 && data.goodPoints <= 1000000 &&
-        data.vehicleId in ['walk', 'bike', 'scooter', 'motorbike', 'car', 'plane'] &&
+        data.vehicleId in ['walk', 'bike', 'ebike', 'scooter', 'motorbike', 'car', 'plane'] &&
         data.weekKey is string && data.weekKey.size() > 0 && data.weekKey.size() <= 20 &&
         data.updatedAt is timestamp;
     }
@@ -170,14 +171,16 @@ service cloud.firestore {
     function isValidPresence(data, uidParam) {
       return data.keys().hasAll([
           'uid', 'studentName', 'isClassMember', 'roleType', 'roleLabel',
-          'gender', 'hairStyle', 'hasGlasses', 'skinTone', 'equippedUniform', 'equippedOutfit', 'equippedVehicle',
+          'gender', 'hairStyle', 'hasGlasses', 'skinTone', 'equippedUniform', 'equippedOutfit', 'customShirtText', 'equippedVehicle',
+          'ridingDriverUid', 'ridingSeatIndex',
           'isDelinquent', 'wearingHelmet', 'isWheelie', 'isReckless',
           'vipClaimed', 'x', 'z', 'rotY', 'micActive', 'micMuted',
           'redLightViolationAt', 'helmetViolationAt', 'online', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
           'uid', 'studentName', 'isClassMember', 'roleType', 'roleLabel',
-          'gender', 'hairStyle', 'hasGlasses', 'skinTone', 'equippedUniform', 'equippedOutfit', 'equippedVehicle',
+          'gender', 'hairStyle', 'hasGlasses', 'skinTone', 'equippedUniform', 'equippedOutfit', 'customShirtText', 'equippedVehicle',
+          'ridingDriverUid', 'ridingSeatIndex',
           'isDelinquent', 'wearingHelmet', 'isWheelie', 'isReckless',
           'vipClaimed', 'x', 'z', 'rotY', 'micActive', 'micMuted',
           'redLightViolationAt', 'helmetViolationAt', 'online', 'updatedAt'
@@ -195,8 +198,11 @@ service cloud.firestore {
         data.hasGlasses is bool &&
         data.skinTone is string && data.skinTone.size() > 0 && data.skinTone.size() <= 20 &&
         data.equippedUniform in ['white_246', 'green_35', 'vip_8a3'] &&
-        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit', 'ethnic_lolo', 'ethnic_tay_nung', 'ethnic_hmong', 'ethnic_dao'] &&
-        data.equippedVehicle in ['walk', 'bike', 'scooter', 'motorbike', 'car', 'plane'] &&
+        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit', 'ethnic_lolo', 'ethnic_tay_nung', 'ethnic_hmong', 'ethnic_dao', 'nfc_black_tee', 'lv_white_red', 'plaid_red_jeans', 'burgundy_paris', 'dior_black_bag', 'est1992_grunge', 'stripe_grey_white', 'babydoll_white', 'ontop_green', 'sweetness_cat', 'couple_brown_heart', 'couple_red_heart'] &&
+        data.customShirtText is string && data.customShirtText.size() <= 24 &&
+        data.equippedVehicle in ['walk', 'bike', 'ebike', 'scooter', 'motorbike', 'car', 'plane'] &&
+        data.ridingDriverUid is string && data.ridingDriverUid.size() <= 128 &&
+        data.ridingSeatIndex is number && data.ridingSeatIndex >= 0 && data.ridingSeatIndex <= 3 &&
         data.isDelinquent is bool &&
         data.wearingHelmet is bool &&
         data.isWheelie is bool &&
@@ -372,7 +378,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'studentName', 'isClassMember', 'gender', 'hairStyle', 'hasGlasses', 'skinTone',
-          'equippedUniform', 'equippedOutfit', 'equippedVehicle', 'equippedSupply',
+          'equippedUniform', 'equippedOutfit', 'customShirtText', 'equippedVehicle', 'equippedSupply',
           'isDelinquent', 'wearingHelmet',
           'ownedUniforms', 'ownedOutfits', 'ownedVehicles', 'ownedSupplies', 'ownedStartups',
           'money', 'energy', 'studyBuffLessons', 'xp', 'level', 'goodPoints',

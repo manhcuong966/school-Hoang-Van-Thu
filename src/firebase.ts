@@ -138,6 +138,7 @@ export interface RemoteStudentDoc {
   skinTone: string;
   equippedUniform: PlayerState['equippedUniform'];
   equippedOutfit?: PlayerState['equippedOutfit'];
+  customShirtText?: string;
   equippedVehicle: PlayerState['equippedVehicle'];
   equippedSupply: PlayerState['equippedSupply'];
   ownedUniforms: PlayerState['ownedUniforms'];
@@ -196,10 +197,11 @@ export async function saveStudentProfile(
     skinTone: state.look.skinTone.slice(0, 20),
     equippedUniform: state.equippedUniform,
     equippedOutfit: state.equippedOutfit || 'school_uniform',
+    customShirtText: (state.customShirtText || '').trim().slice(0, 24),
     equippedVehicle: state.equippedVehicle,
     equippedSupply: state.equippedSupply,
     ownedUniforms: state.ownedUniforms.slice(0, 10),
-    ownedOutfits: (state.ownedOutfits?.length ? state.ownedOutfits : ['school_uniform']).slice(0, 24),
+    ownedOutfits: (state.ownedOutfits?.length ? state.ownedOutfits : ['school_uniform']).slice(0, 36),
     ownedVehicles: state.ownedVehicles.slice(0, 10),
     ownedSupplies: state.ownedSupplies.slice(0, 10),
     ownedStartups: state.ownedStartups.slice(0, 10),
@@ -515,7 +517,10 @@ export async function publishPresence(
       skinTone: data.skinTone.slice(0, 20),
       equippedUniform: data.equippedUniform,
       equippedOutfit: data.equippedOutfit || 'school_uniform',
+      customShirtText: (data.customShirtText || '').trim().slice(0, 24),
       equippedVehicle: data.equippedVehicle,
+      ridingDriverUid: (data.ridingDriverUid || '').slice(0, 128),
+      ridingSeatIndex: Math.max(0, Math.min(3, Math.round(data.ridingSeatIndex || 0))),
       vipClaimed: Boolean(data.vipClaimed),
       isDelinquent: Boolean(data.isDelinquent),
       wearingHelmet: Boolean(data.wearingHelmet),
@@ -568,6 +573,9 @@ export function subscribeOnlinePresence(
         if (now - updatedMs > 60000 && raw.uid !== myUid) return;
         list.push({
           ...raw,
+          customShirtText: typeof raw.customShirtText === 'string' ? raw.customShirtText : '',
+          ridingDriverUid: typeof raw.ridingDriverUid === 'string' ? raw.ridingDriverUid : '',
+          ridingSeatIndex: typeof raw.ridingSeatIndex === 'number' ? raw.ridingSeatIndex : 0,
           updatedAtMs: updatedMs,
         });
       });

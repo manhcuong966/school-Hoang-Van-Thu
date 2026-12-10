@@ -279,6 +279,25 @@ export const HubModal: React.FC<HubModalProps> = ({
                         }`}
                       >
                         <div>
+                          {v.previewImage && (
+                            <div className="h-28 rounded-lg border border-slate-800 overflow-hidden mb-2.5 bg-slate-900 relative">
+                              <img
+                                src={v.previewImage}
+                                alt={v.name}
+                                referrerPolicy="no-referrer"
+                                className={
+                                  v.id === 'scooter' || v.id === 'ebike'
+                                    ? 'w-full h-full object-contain bg-white'
+                                    : 'w-full h-full object-cover'
+                                }
+                              />
+                              {v.seats > 1 && (
+                                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-950/85 border border-sky-400/50 text-[10px] font-bold font-mono-nums text-sky-300">
+                                  {v.seats} chỗ · Đi chung
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-display font-bold text-sm text-white">
                               {v.name}
@@ -293,7 +312,9 @@ export const HubModal: React.FC<HubModalProps> = ({
                             {v.description}
                           </p>
                           <p className="text-xs font-mono-nums text-sky-300 mt-2">
-                            Tốc độ: {v.speed} m/s {v.canFly ? '· Bay trên không' : ''}
+                            Tốc độ: {v.speed} m/s
+                            {v.seats > 1 ? ` · ${v.seats} người` : ' · 1 người'}
+                            {v.canFly ? ' · Bay trên không' : ''}
                           </p>
                         </div>
 

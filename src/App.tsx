@@ -8,7 +8,7 @@ import { HubModal } from './components/HubModal';
 import { LessonModal } from './components/LessonModal';
 import { MuseumModal, MuseumTabId } from './components/MuseumModal';
 import { ProfileModal } from './components/ProfileModal';
-import { SchoolViewport3D, TeleportTarget } from './components/SchoolViewport3D';
+import { RideOffer, RidingWithInfo, SchoolViewport3D, TeleportTarget } from './components/SchoolViewport3D';
 import { ShopServiceMode, ShopServicesModal } from './components/ShopServicesModal';
 import { SocialChatDrawer } from './components/SocialChatDrawer';
 import { TownVenueModal } from './components/TownVenueModal';
@@ -18,6 +18,7 @@ import {
   createInitialPlayerState,
   findMatching8A3RosterName,
   formatVND,
+  getVehicleCapacity,
   getXpForNextLevel,
   OUTFITS,
   PART_TIME_JOBS,
@@ -190,6 +191,7 @@ function hydrateFromRemoteDoc(
       ownedUniforms: docData.ownedUniforms?.length ? docData.ownedUniforms : ['white_246', 'green_35'],
       equippedOutfit: docData.equippedOutfit || 'school_uniform',
       ownedOutfits: docData.ownedOutfits?.length ? docData.ownedOutfits : ['school_uniform'],
+      customShirtText: docData.customShirtText || '',
       equippedVehicle: docData.equippedVehicle || 'walk',
       ownedVehicles: docData.ownedVehicles?.length ? docData.ownedVehicles : ['walk'],
       equippedSupply: docData.equippedSupply || 'basic_books',
@@ -291,6 +293,8 @@ function MainApp() {
   const [isWheelie, setIsWheelie] = useState(false);
   const [isReckless, setIsReckless] = useState(false);
   const [nearCrosswalk, setNearCrosswalk] = useState(false);
+  const [ridingTarget, setRidingTarget] = useState<{ driverUid: string; seatIndex: number } | null>(null);
+  const [nearbyRideOffer, setNearbyRideOffer] = useState<RideOffer | null>(null);
 
   const moveInputRef = useRef({ x: 0, y: 0 });
   const wheelieInputRef = useRef(false);
@@ -334,6 +338,19 @@ function MainApp() {
   const isMicMutedByAdmin = Boolean(myModeration?.micMuted);
   const isChatMutedByAdmin = Boolean(myModeration?.chatMuted);
   const remotePlayers = onlinePlayers.filter((p) => p.uid !== user?.uid);
+  const ridingDriver = ridingTarget
+    ? remotePlayers.find((p) => p.uid === ridingTarget.driverUid)
+    : null;
+  const ridingWith: RidingWithInfo | null =
+    ridingTarget && ridingDriver
+      ? {
+          driverUid: ridingTarget.driverUid,
+          driverName: ridingDriver.studentName,
+          vehicleId: ridingDriver.equippedVehicle,
+          seatIndex: ridingTarget.seatIndex,
+          capacity: getVehicleCapacity(ridingDriver.equippedVehicle),
+        }
+      : null;
 
   const { micEnabled, isSpeaking, micError, toggleMic, stopLocalMic } = useVoiceChat({
     myUid: user?.uid || null,
@@ -379,6 +396,8 @@ function MainApp() {
         setMuseumMemories([]);
         setStageAwards([]);
         setPendingStageInvite(null);
+        setRidingTarget(null);
+        setNearbyRideOffer(null);
         processedAwardIdsRef.current.clear();
         dismissedAwardIdsRef.current.clear();
         setMuseumModal({ open: false, tab: 'floor1' });
@@ -612,7 +631,10 @@ function MainApp() {
         skinTone: playerState.look.skinTone,
         equippedUniform: playerState.equippedUniform,
         equippedOutfit: playerState.equippedOutfit,
+        customShirtText: playerState.customShirtText || '',
         equippedVehicle: publishedVehicle,
+        ridingDriverUid: ridingTarget?.driverUid || '',
+        ridingSeatIndex: ridingTarget?.seatIndex || 0,
         vipClaimed: playerState.vipClaimedThisWeek,
         isDelinquent: playerState.isDelinquent,
         wearingHelmet: playerState.wearingHelmet,
@@ -639,10 +661,12 @@ function MainApp() {
       playerState.isClassMember,
       playerState.equippedUniform,
       playerState.equippedOutfit,
+      playerState.customShirtText,
       playerState.equippedVehicle,
       playerState.vipClaimedThisWeek,
       playerState.isDelinquent,
       playerState.wearingHelmet,
+      ridingTarget,
       isWheelie,
       isReckless,
       roleType,
@@ -769,6 +793,8 @@ function MainApp() {
     setAdminOpen(false);
     setShowProfile(false);
     setShopServiceMode(null);
+    setRidingTarget(null);
+    setNearbyRideOffer(null);
     setMuseumModal({ open: false, tab: 'floor1' });
     setEthnicModalOpen(false);
     await signOutUser();
@@ -1023,6 +1049,46 @@ function MainApp() {
     });
   };
 
+  const handleSaveCustomShirtText = useCallback(
+    (text: string) => {
+      if (!requireActivityAccess()) return;
+      const cleaned = text.trim().slice(0, 24);
+      setPlayerState((prev) => ({
+        ...prev,
+        customShirtText: cleaned,
+      }));
+      soundEngine.playGoodDeed();
+      showToast(
+        cleaned
+          ? `Đã in chữ "${cleaned}" lên Áo Đôi Cặp!`
+          : 'Đã xóa chữ in trên Áo Đôi Cặp.'
+      );
+    },
+    [requireActivityAccess, showToast]
+  );
+
+  const handleBoardRide = useCallback(
+    (offer: RideOffer) => {
+      setRidingTarget({ driverUid: offer.driverUid, seatIndex: offer.freeSeatIndex });
+      setNearbyRideOffer(null);
+      soundEngine.playGoodDeed();
+      const vehName = VEHICLES.find((v) => v.id === offer.vehicleId)?.name || 'xe';
+      showToast(`Đã lên ${vehName} đi chung cùng ${offer.driverName}! Bấm [F] để xuống xe.`);
+    },
+    [showToast]
+  );
+
+  const handleLeaveRide = useCallback(
+    (reason?: string) => {
+      setRidingTarget((prev) => {
+        if (!prev) return null;
+        showToast(reason || 'Bạn đã xuống xe.');
+        return null;
+      });
+    },
+    [showToast]
+  );
+
   const handleBuyVendingDrink = (drink: VendingDrinkDef) => {
     if (!requireActivityAccess()) return;
     setPlayerState((prev) => {
@@ -1056,6 +1122,7 @@ function MainApp() {
     if (!requireActivityAccess()) return;
     const def = VEHICLES.find((v) => v.id === id);
     if (!def) return;
+    setRidingTarget(null);
     setPlayerState((prev) => {
       if (!hasFullAccessRef.current) return prev;
       if (prev.ownedVehicles.includes(id)) {
@@ -1650,6 +1717,7 @@ function MainApp() {
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950">
       <SchoolViewport3D
+        myUid={user?.uid || null}
         playerState={playerState}
         dayOfWeek={schoolClock.dayOfWeek}
         periodOfDay={schoolClock.periodOfDay}
@@ -1663,6 +1731,7 @@ function MainApp() {
         recklessInputRef={recklessInputRef}
         teleportTargetRef={teleportTargetRef}
         movementPaused={isAnyOverlayOpen}
+        ridingTarget={ridingTarget}
         onNearestZoneChange={setNearestZone}
         onInteractZone={handleInteractZone}
         onPositionUpdate={handlePositionUpdate}
@@ -1670,6 +1739,9 @@ function MainApp() {
         onHelmetViolation={handleHelmetViolation}
         onStowStateChange={handleStowStateChange}
         onStuntStateChange={handleStuntStateChange}
+        onNearbyRideOfferChange={setNearbyRideOffer}
+        onRideExitRequest={handleLeaveRide}
+        onBoardRideTrigger={handleBoardRide}
       />
 
       {/* Google Sign-In Gate Overlay */}
@@ -1782,6 +1854,10 @@ function MainApp() {
             onAcceptStageInvite={handleAcceptStageInvite}
             onDismissStageInvite={handleDismissStageInvite}
             onWatchStageCeremony={handleWatchStageCeremony}
+            nearbyRideOffer={nearbyRideOffer}
+            ridingWith={ridingWith}
+            onBoardRide={handleBoardRide}
+            onLeaveRide={() => handleLeaveRide()}
           />
 
           <SocialChatDrawer
@@ -1848,6 +1924,7 @@ function MainApp() {
             hasFullAccess={hasFullAccess}
             isSuperAdmin={isSuperAdmin}
             onBuyOrEquipOutfit={handleBuyOrEquipOutfit}
+            onSaveCustomShirtText={handleSaveCustomShirtText}
             onBuyVendingDrink={handleBuyVendingDrink}
             onClose={() => setShopServiceMode(null)}
           />

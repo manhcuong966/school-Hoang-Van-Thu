@@ -11,6 +11,7 @@ interface ShopServicesModalProps {
   hasFullAccess: boolean;
   isSuperAdmin?: boolean;
   onBuyOrEquipOutfit: (id: OutfitId) => void;
+  onSaveCustomShirtText?: (text: string) => void;
   onBuyVendingDrink: (drink: VendingDrinkDef) => void;
   onClose: () => void;
 }
@@ -21,16 +22,24 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
   hasFullAccess,
   isSuperAdmin = false,
   onBuyOrEquipOutfit,
+  onSaveCustomShirtText,
   onBuyVendingDrink,
   onClose,
 }) => {
-  const [genderFilter, setGenderFilter] = React.useState<'all' | 'female' | 'male' | 'unisex'>('all');
+  const [genderFilter, setGenderFilter] = React.useState<'all' | 'female' | 'male' | 'unisex' | 'couple'>('all');
+  const [shirtTextDraft, setShirtTextDraft] = React.useState<string>(playerState.customShirtText || '');
+
+  React.useEffect(() => {
+    setShirtTextDraft(playerState.customShirtText || '');
+  }, [playerState.customShirtText, mode]);
 
   if (!mode) return null;
 
-  const filteredOutfits = OUTFITS.filter(
-    (item) => genderFilter === 'all' || item.genderTag === genderFilter
-  );
+  const filteredOutfits = OUTFITS.filter((item) => {
+    if (genderFilter === 'all') return true;
+    if (genderFilter === 'couple') return Boolean(item.isCouple);
+    return item.genderTag === genderFilter;
+  });
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/88 p-4 overflow-y-auto">
@@ -96,6 +105,7 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
                     { id: 'female', label: 'Đồ Nữ sinh' },
                     { id: 'male', label: 'Đồ Nam sinh' },
                     { id: 'unisex', label: 'Nam & Nữ (Unisex)' },
+                    { id: 'couple', label: 'Áo Cặp Đôi (In Tên)' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -113,19 +123,52 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
                 ))}
               </div>
 
+              {/* Custom Couple Shirt Text Printer */}
+              <div className="rounded-xl bg-slate-950 border border-rose-500/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-rose-300">
+                    In Tên Riêng Lên Áo Đôi Cặp (Áo Trái Tim Nâu / Đỏ)
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Nhập tên đôi của bạn (tối đa 24 ký tự) để in trực tiếp lên mặt trước và dưới hình trái tim sau lưng áo 3D.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={shirtTextDraft}
+                    onChange={(e) => setShirtTextDraft(e.target.value)}
+                    placeholder="VD: Đạt ♥ Linh · 8A3"
+                    disabled={!hasFullAccess}
+                    className="w-44 sm:w-48 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-400 disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    disabled={!hasFullAccess || !onSaveCustomShirtText}
+                    onClick={() => onSaveCustomShirtText?.(shirtTextDraft)}
+                    className="px-3.5 py-2 rounded-lg bg-rose-500 hover:bg-rose-400 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold whitespace-nowrap transition-colors"
+                  >
+                    In lên áo
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {filteredOutfits.map((item) => {
                   const owned = playerState.ownedOutfits.includes(item.id);
                   const equipped = playerState.equippedOutfit === item.id;
                   const canAfford = isSuperAdmin || playerState.money >= item.price;
-                  const tagText =
-                    item.genderTag === 'female'
+                  const tagText = item.isCouple
+                    ? 'Áo Cặp · In Tên'
+                    : item.genderTag === 'female'
                       ? 'Dành cho Nữ'
                       : item.genderTag === 'male'
                         ? 'Dành cho Nam'
                         : 'Nam & Nữ';
-                  const tagColor =
-                    item.genderTag === 'female'
+                  const tagColor = item.isCouple
+                    ? 'text-rose-300'
+                    : item.genderTag === 'female'
                       ? 'text-pink-300'
                       : item.genderTag === 'male'
                         ? 'text-sky-300'
@@ -141,16 +184,29 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
                       }`}
                     >
                       <div className="space-y-2.5">
-                        <div className="h-20 rounded-lg border border-slate-800 overflow-hidden flex items-center justify-center bg-slate-900 gap-2 p-2 relative">
-                          <div
-                            className="w-12 h-12 rounded-lg border border-white/20 shadow-inner"
-                            style={{ backgroundColor: item.previewPrimary }}
-                          />
-                          <div
-                            className="w-7 h-12 rounded-lg border border-white/20 shadow-inner"
-                            style={{ backgroundColor: item.previewSecondary }}
-                          />
-                          <span className={`absolute top-1.5 right-2 text-[10px] font-bold ${tagColor}`}>
+                        <div className="h-32 rounded-lg border border-slate-800 overflow-hidden flex items-center justify-center bg-slate-900 gap-2 relative">
+                          {item.previewImage ? (
+                            <img
+                              src={item.previewImage}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover object-top"
+                            />
+                          ) : (
+                            <>
+                              <div
+                                className="w-12 h-12 rounded-lg border border-white/20 shadow-inner"
+                                style={{ backgroundColor: item.previewPrimary }}
+                              />
+                              <div
+                                className="w-7 h-12 rounded-lg border border-white/20 shadow-inner"
+                                style={{ backgroundColor: item.previewSecondary }}
+                              />
+                            </>
+                          )}
+                          <span
+                            className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-950/85 border border-slate-700/70 text-[10px] font-bold ${tagColor}`}
+                          >
                             {tagText}
                           </span>
                         </div>
@@ -161,6 +217,11 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
                           <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                             {item.description}
                           </p>
+                          {item.isCouple && playerState.customShirtText && (
+                            <p className="text-[11px] font-semibold text-rose-300 mt-1">
+                              Chữ đang in: &ldquo;{playerState.customShirtText}&rdquo;
+                            </p>
+                          )}
                         </div>
                       </div>
 

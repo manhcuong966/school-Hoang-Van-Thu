@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { getRequiredUniformForDay, MUSEUM_SLOTS, VEHICLES } from '../data/gameData';
+import { getRequiredUniformForDay, getVehicleCapacity, MUSEUM_SLOTS, VEHICLES } from '../data/gameData';
 import { buildHoangVanThuCampus, CampusBuildResult } from '../three/campusBuilder';
 import {
   createFloatingNameTag,
   createStudentRig,
   FloatingNameTag,
+  getVehicleSeatOffset,
   StudentRig,
 } from '../three/characterBuilder';
 import {
@@ -31,7 +32,25 @@ export interface TeleportTarget {
   rotY?: number;
 }
 
+export interface RideOffer {
+  driverUid: string;
+  driverName: string;
+  vehicleId: VehicleId;
+  freeSeatIndex: number;
+  occupiedCount: number;
+  capacity: number;
+}
+
+export interface RidingWithInfo {
+  driverUid: string;
+  driverName: string;
+  vehicleId: VehicleId;
+  seatIndex: number;
+  capacity: number;
+}
+
 interface SchoolViewport3DProps {
+  myUid?: string | null;
   playerState: PlayerState;
   dayOfWeek: DayOfWeek;
   periodOfDay: PeriodOfDay;
@@ -45,6 +64,7 @@ interface SchoolViewport3DProps {
   recklessInputRef: React.MutableRefObject<boolean>;
   teleportTargetRef: React.MutableRefObject<TeleportTarget | null>;
   movementPaused?: boolean;
+  ridingTarget?: { driverUid: string; seatIndex: number } | null;
   onNearestZoneChange: (zone: InteractiveZone | null) => void;
   onInteractZone: (zone: InteractiveZone) => void;
   onPositionUpdate: (x: number, z: number, rotY: number, effectiveVehicle: VehicleId) => void;
@@ -52,6 +72,9 @@ interface SchoolViewport3DProps {
   onHelmetViolation: () => void;
   onStowStateChange: (stowed: boolean, effectiveVehicle: VehicleId) => void;
   onStuntStateChange: (isWheelie: boolean, isReckless: boolean) => void;
+  onNearbyRideOfferChange?: (offer: RideOffer | null) => void;
+  onRideExitRequest?: (reason?: string) => void;
+  onBoardRideTrigger?: (offer: RideOffer) => void;
 }
 
 // Pre-allocated math helpers (zero GC inside render loop)
@@ -83,10 +106,31 @@ interface RemotePlayerEntry {
   vehicleId: PlayerPresence['equippedVehicle'];
   uniformId: UniformId;
   outfitId: OutfitId;
+  customShirtText: string;
+  ridingDriverUid: string;
+  ridingSeatIndex: number;
+  attachedVehicle: VehicleId | null;
   wearingHelmet: boolean;
   isWheelie: boolean;
   isReckless: boolean;
+  isMovingRemote: boolean;
   hairKey: string;
+}
+
+function computeSeatWorldPos(
+  driverX: number,
+  driverY: number,
+  driverZ: number,
+  driverRotY: number,
+  vehicleId: VehicleId,
+  seatIndex: number
+) {
+  const offset = getVehicleSeatOffset(vehicleId, seatIndex);
+  const cosR = Math.cos(driverRotY);
+  const sinR = Math.sin(driverRotY);
+  const wx = offset.x * cosR + offset.z * sinR;
+  const wz = -offset.x * sinR + offset.z * cosR;
+  return { x: driverX + wx, y: driverY + offset.y, z: driverZ + wz };
 }
 
 function wrapCanvasText(
@@ -118,6 +162,7 @@ function wrapCanvasText(
 }
 
 export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
+  myUid = null,
   playerState,
   dayOfWeek,
   periodOfDay,
@@ -131,6 +176,7 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   recklessInputRef,
   teleportTargetRef,
   movementPaused = false,
+  ridingTarget = null,
   onNearestZoneChange,
   onInteractZone,
   onPositionUpdate,
@@ -138,9 +184,15 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   onHelmetViolation,
   onStowStateChange,
   onStuntStateChange,
+  onNearbyRideOfferChange,
+  onRideExitRequest,
+  onBoardRideTrigger,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
+
+  const myUidRef = useRef<string | null>(myUid);
+  myUidRef.current = myUid;
 
   const stateRef = useRef(playerState);
   stateRef.current = playerState;
@@ -156,6 +208,9 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
 
   const remotePlayersRef = useRef<PlayerPresence[]>(remotePlayers);
   remotePlayersRef.current = remotePlayers;
+
+  const ridingTargetRef = useRef<{ driverUid: string; seatIndex: number } | null>(ridingTarget);
+  ridingTargetRef.current = ridingTarget;
 
   const onNearestZoneRef = useRef(onNearestZoneChange);
   onNearestZoneRef.current = onNearestZoneChange;
@@ -178,6 +233,15 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   const onStuntStateChangeRef = useRef(onStuntStateChange);
   onStuntStateChangeRef.current = onStuntStateChange;
 
+  const onNearbyRideOfferRef = useRef(onNearbyRideOfferChange);
+  onNearbyRideOfferRef.current = onNearbyRideOfferChange;
+
+  const onRideExitRequestRef = useRef(onRideExitRequest);
+  onRideExitRequestRef.current = onRideExitRequest;
+
+  const onBoardRideTriggerRef = useRef(onBoardRideTrigger);
+  onBoardRideTriggerRef.current = onBoardRideTrigger;
+
   const movementPausedRef = useRef(movementPaused);
   movementPausedRef.current = movementPaused;
   const clearInputsRef = useRef<() => void>(() => {});
@@ -192,6 +256,11 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   const playerYRef = useRef(0);
   const effectiveVehicleRef = useRef<VehicleId>(playerState.equippedVehicle);
   const isStowedRef = useRef(false);
+  const localIsPassengerRef = useRef(false);
+  const localPassengerDriverVehicleRef = useRef<VehicleId>('walk');
+  const localPassengerSeatRef = useRef(0);
+  const rideExitRequestedForRef = useRef<string | null>(null);
+  const nearbyRideOfferRef = useRef<RideOffer | null>(null);
   const npcRigsRef = useRef<
     Array<{ rig: StudentRig; baseX: number; baseZ: number; phase: number; wander: boolean }>
   >([]);
@@ -229,14 +298,24 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   } | null>(null);
 
   useEffect(() => {
+    if (!ridingTarget) {
+      rideExitRequestedForRef.current = null;
+    }
+  }, [ridingTarget]);
+
+  useEffect(() => {
     const rig = rigRef.current;
     if (!rig) return;
     rig.updateLook(playerState.look, playerState.vipClaimedThisWeek);
   }, [playerState.look, playerState.vipClaimedThisWeek]);
 
   useEffect(() => {
-    rigRef.current?.updateOutfit(playerState.equippedUniform, playerState.equippedOutfit || 'school_uniform');
-  }, [playerState.equippedUniform, playerState.equippedOutfit]);
+    rigRef.current?.updateOutfit(
+      playerState.equippedUniform,
+      playerState.equippedOutfit || 'school_uniform',
+      playerState.customShirtText || ''
+    );
+  }, [playerState.equippedUniform, playerState.equippedOutfit, playerState.customShirtText]);
 
   useEffect(() => {
     rigRef.current?.updateSupply(playerState.equippedSupply);
@@ -245,9 +324,11 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   useEffect(() => {
     const eff = isStowedRef.current ? 'walk' : playerState.equippedVehicle;
     effectiveVehicleRef.current = eff;
-    rigRef.current?.updateVehicle(eff);
-    const needsHelmet = eff === 'scooter' || eff === 'motorbike';
-    rigRef.current?.updateHelmet(playerState.wearingHelmet && needsHelmet);
+    if (!localIsPassengerRef.current) {
+      rigRef.current?.updateVehicle(eff);
+      const needsHelmet = eff === 'scooter' || eff === 'motorbike';
+      rigRef.current?.updateHelmet(playerState.wearingHelmet && needsHelmet);
+    }
   }, [playerState.equippedVehicle, playerState.wearingHelmet]);
 
   useEffect(() => {
@@ -503,14 +584,35 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
 
     const now = Date.now();
     remotePlayers.forEach((rp) => {
+      const rpOutfit: OutfitId = rp.equippedOutfit || 'school_uniform';
+      const rpShirtText = rp.customShirtText || '';
+      const rpGender = rp.gender || 'male';
+      const hairKey = `${rpGender}|${rp.hairStyle}|${rp.hasGlasses}|${rp.skinTone}|${rp.vipClaimed}`;
+
+      const drvUid = rp.ridingDriverUid || '';
+      let attachedVehicle: VehicleId | null = null;
+      if (drvUid) {
+        if (drvUid === myUidRef.current) {
+          const myVeh = effectiveVehicleRef.current;
+          if (myVeh !== 'walk' && getVehicleCapacity(myVeh) > 1) {
+            attachedVehicle = myVeh;
+          }
+        } else {
+          const drv = remotePlayers.find((p) => p.uid === drvUid);
+          if (drv && drv.equippedVehicle !== 'walk' && getVehicleCapacity(drv.equippedVehicle) > 1) {
+            attachedVehicle = drv.equippedVehicle;
+          }
+        }
+      }
+      const seatIdx = Math.max(1, rp.ridingSeatIndex || 1);
+      const effectiveVisualVehicle = attachedVehicle || rp.equippedVehicle;
+      const needsHel =
+        effectiveVisualVehicle === 'scooter' || effectiveVisualVehicle === 'motorbike';
       const hasViolation = rp.redLightViolationAt > 0 && now - rp.redLightViolationAt < 60000;
-      const needsHel = rp.equippedVehicle === 'scooter' || rp.equippedVehicle === 'motorbike';
       const noHelmet =
         (needsHel && !rp.wearingHelmet) ||
         (rp.helmetViolationAt > 0 && now - rp.helmetViolationAt < 60000);
-      const rpOutfit: OutfitId = rp.equippedOutfit || 'school_uniform';
-      const rpGender = rp.gender || 'male';
-      const hairKey = `${rpGender}|${rp.hairStyle}|${rp.hasGlasses}|${rp.skinTone}|${rp.vipClaimed}`;
+
       let entry = map.get(rp.uid);
       if (!entry) {
         const rig = createStudentRig(
@@ -528,12 +630,21 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
           rp.vipClaimed,
           maxAnisoRef.current
         );
-        if (rpOutfit !== 'school_uniform') {
-          rig.updateOutfit(rp.equippedUniform, rpOutfit);
+        if (rpOutfit !== 'school_uniform' || rpShirtText) {
+          rig.updateOutfit(rp.equippedUniform, rpOutfit, rpShirtText);
+        }
+        if (attachedVehicle) {
+          rig.setRideState(attachedVehicle, true, seatIdx);
         }
         rig.updateHelmet(Boolean(rp.wearingHelmet) && needsHel);
         const tag = createFloatingNameTag();
-        tag.sprite.position.y = rp.equippedVehicle === 'plane' ? 4.5 : 2.75;
+        tag.sprite.position.y = attachedVehicle
+          ? attachedVehicle === 'plane'
+            ? 2.45
+            : 2.65
+          : rp.equippedVehicle === 'plane'
+            ? 4.5
+            : 2.75;
         tag.update(
           rp.studentName,
           rp.roleType,
@@ -561,9 +672,14 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
           vehicleId: rp.equippedVehicle,
           uniformId: rp.equippedUniform,
           outfitId: rpOutfit,
+          customShirtText: rpShirtText,
+          ridingDriverUid: drvUid,
+          ridingSeatIndex: seatIdx,
+          attachedVehicle,
           wearingHelmet: Boolean(rp.wearingHelmet),
           isWheelie: Boolean(rp.isWheelie),
           isReckless: Boolean(rp.isReckless),
+          isMovingRemote: false,
           hairKey,
         };
         map.set(rp.uid, entry);
@@ -573,17 +689,43 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         entry.targetRotY = rp.rotY;
         entry.isWheelie = Boolean(rp.isWheelie);
         entry.isReckless = Boolean(rp.isReckless);
-        if (entry.uniformId !== rp.equippedUniform || entry.outfitId !== rpOutfit) {
+        if (
+          entry.uniformId !== rp.equippedUniform ||
+          entry.outfitId !== rpOutfit ||
+          entry.customShirtText !== rpShirtText
+        ) {
           entry.uniformId = rp.equippedUniform;
           entry.outfitId = rpOutfit;
-          entry.rig.updateOutfit(rp.equippedUniform, rpOutfit);
+          entry.customShirtText = rpShirtText;
+          entry.rig.updateOutfit(rp.equippedUniform, rpOutfit, rpShirtText);
         }
-        if (entry.vehicleId !== rp.equippedVehicle || entry.wearingHelmet !== Boolean(rp.wearingHelmet)) {
+        const rideChanged =
+          entry.ridingDriverUid !== drvUid ||
+          entry.ridingSeatIndex !== seatIdx ||
+          entry.attachedVehicle !== attachedVehicle;
+        if (
+          rideChanged ||
+          entry.vehicleId !== rp.equippedVehicle ||
+          entry.wearingHelmet !== Boolean(rp.wearingHelmet)
+        ) {
           entry.vehicleId = rp.equippedVehicle;
           entry.wearingHelmet = Boolean(rp.wearingHelmet);
-          entry.rig.updateVehicle(rp.equippedVehicle);
+          entry.ridingDriverUid = drvUid;
+          entry.ridingSeatIndex = seatIdx;
+          entry.attachedVehicle = attachedVehicle;
+          if (attachedVehicle) {
+            entry.rig.setRideState(attachedVehicle, true, seatIdx);
+          } else {
+            entry.rig.setRideState(rp.equippedVehicle, false, 0);
+          }
           entry.rig.updateHelmet(entry.wearingHelmet && needsHel);
-          entry.tag.sprite.position.y = rp.equippedVehicle === 'plane' ? 4.5 : 2.75;
+          entry.tag.sprite.position.y = attachedVehicle
+            ? attachedVehicle === 'plane'
+              ? 2.45
+              : 2.65
+            : rp.equippedVehicle === 'plane'
+              ? 4.5
+              : 2.75;
         }
         if (entry.hairKey !== hairKey) {
           entry.hairKey = hairKey;
@@ -926,7 +1068,11 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
       initial.vipClaimedThisWeek,
       maxAniso
     );
-    playerRig.updateOutfit(initial.equippedUniform, initial.equippedOutfit || 'school_uniform');
+    playerRig.updateOutfit(
+      initial.equippedUniform,
+      initial.equippedOutfit || 'school_uniform',
+      initial.customShirtText || ''
+    );
     playerRig.updateHelmet(
       initial.wearingHelmet &&
         (initial.equippedVehicle === 'scooter' || initial.equippedVehicle === 'motorbike')
@@ -1008,6 +1154,15 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
       if (e.code === 'KeyE' && !e.repeat && nearestZoneRef.current) {
         clearAllInputs();
         onInteractRef.current(nearestZoneRef.current);
+      }
+      if (e.code === 'KeyF' && !e.repeat) {
+        if (ridingTargetRef.current) {
+          clearAllInputs();
+          onRideExitRequestRef.current?.();
+        } else if (nearbyRideOfferRef.current && onBoardRideTriggerRef.current) {
+          clearAllInputs();
+          onBoardRideTriggerRef.current(nearbyRideOfferRef.current);
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -1131,8 +1286,43 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
 
       const curState = stateRef.current;
 
+      // 1. Update non-passenger remote drivers/walkers first so passengers attach cleanly without 1-frame lag
+      remoteMapRef.current.forEach((entry, uid) => {
+        if (entry.attachedVehicle) return;
+        const dx = entry.targetX - entry.rig.root.position.x;
+        const dz = entry.targetZ - entry.rig.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        entry.isMovingRemote = dist > 0.08;
+        const lerpF = 1 - Math.exp(-9.0 * dt);
+        entry.rig.root.position.x += dx * lerpF;
+        entry.rig.root.position.z += dz * lerpF;
+        const rx = entry.rig.root.position.x;
+        const rz = entry.rig.root.position.z;
+        const targetRemoteY =
+          rx >= -23.4 && rx <= -17.9 && rz >= -7.1 && rz <= 11.1 ? 0.82 : 0;
+        entry.rig.root.position.y += (targetRemoteY - entry.rig.root.position.y) * lerpF;
+        let rDiff = entry.targetRotY - entry.rig.root.rotation.y;
+        while (rDiff > Math.PI) rDiff -= Math.PI * 2;
+        while (rDiff < -Math.PI) rDiff += Math.PI * 2;
+        entry.rig.root.rotation.y += rDiff * lerpF;
+        const rv = VEHICLES.find((v) => v.id === entry.vehicleId) || VEHICLES[0];
+        const animTime = entry.vehicleId === 'walk' ? elapsed + uid.charCodeAt(0) * 0.2 : elapsed;
+        entry.rig.animate(
+          animTime,
+          (rv.speed * (entry.isReckless ? 1.45 : 1.0)) / 6.5,
+          entry.isMovingRemote,
+          entry.vehicleId,
+          entry.isWheelie,
+          entry.isReckless,
+          false
+        );
+      });
+
       let teleported = false;
       if (teleportTargetRef.current) {
+        if (ridingTargetRef.current) {
+          onRideExitRequestRef.current?.();
+        }
         const ty = teleportTargetRef.current.y ?? 0;
         playerYRef.current = ty;
         playerRig.root.position.set(teleportTargetRef.current.x, ty, teleportTargetRef.current.z);
@@ -1143,151 +1333,375 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         teleported = true;
       }
 
-      const curX = playerRig.root.position.x;
-      const curZ = playerRig.root.position.z;
-      const prevZ = curZ;
-
-      const curInSchool = curX >= -26 && curX <= 31 && curZ >= -30 && curZ <= 29.2;
-      const curInMuseum = curX >= 45.5 && curX <= 68.5 && curZ >= -18.5 && curZ <= 14.5;
-      const curStowed = (curInSchool || curInMuseum) && curState.equippedVehicle !== 'walk';
-      const activeVehiclePre: VehicleId = curStowed ? 'walk' : curState.equippedVehicle;
-      const vehicleDefPre = VEHICLES.find((v) => v.id === activeVehiclePre) || VEHICLES[0];
-
-      const canPreStunt =
-        curState.isDelinquent &&
-        !curStowed &&
-        (activeVehiclePre === 'bike' || activeVehiclePre === 'scooter' || activeVehiclePre === 'motorbike');
-      const isWheelieNow = canPreStunt && Boolean(keys['Space'] || wheelieInputRef.current);
-      const isRecklessNow =
-        canPreStunt && Boolean(keys['ShiftLeft'] || keys['ShiftRight'] || recklessInputRef.current);
-
       if (movementPausedRef.current) {
         clearAllInputs();
       }
 
-      let inX = moveInputRef.current.x;
-      let inY = moveInputRef.current.y;
-      if (!movementPausedRef.current) {
-        if (keys['KeyW'] || keys['ArrowUp']) inY -= 1;
-        if (keys['KeyS'] || keys['ArrowDown']) inY += 1;
-        if (keys['KeyA'] || keys['ArrowLeft']) inX -= 1;
-        if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
-      }
+      // 2. Determine whether local player is currently riding as a passenger with a classmate
+      const activeRideTarget = ridingTargetRef.current;
+      let ridingDriverEntry: RemotePlayerEntry | undefined;
+      let ridingDriverVehicle: VehicleId = 'walk';
+      let isActivePassenger = false;
 
-      const mag = Math.hypot(inX, inY);
-      const isMoving = mag > 0.05;
-      if (isMoving) {
-        const normX = inX / Math.max(1, mag);
-        const normY = inY / Math.max(1, mag);
-        const sinY = Math.sin(camYaw);
-        const cosY = Math.cos(camYaw);
-        _moveDir.set(normX * cosY + normY * sinY, 0, -normX * sinY + normY * cosY).normalize();
-
-        const moveSpeed = vehicleDefPre.speed * (isRecklessNow ? 1.45 : 1.0);
-        const step = moveSpeed * dt;
-        const curY = playerYRef.current;
-        const nextX = curX + _moveDir.x * step;
-        const nextZ = curZ + _moveDir.z * step;
-
-        if (!checkCollision(nextX, curY, curZ, curX, curZ, vehicleDefPre.canFly)) {
-          playerRig.root.position.x = nextX;
+      if (activeRideTarget && !teleported) {
+        const drvEntry = remoteMapRef.current.get(activeRideTarget.driverUid);
+        const drvRp = remotePlayersRef.current.find((p) => p.uid === activeRideTarget.driverUid);
+        if (
+          drvEntry &&
+          drvRp &&
+          drvRp.equippedVehicle !== 'walk' &&
+          getVehicleCapacity(drvRp.equippedVehicle) > 1 &&
+          !drvRp.ridingDriverUid
+        ) {
+          ridingDriverEntry = drvEntry;
+          ridingDriverVehicle = drvRp.equippedVehicle;
+          isActivePassenger = true;
+        } else if (rideExitRequestedForRef.current !== activeRideTarget.driverUid) {
+          rideExitRequestedForRef.current = activeRideTarget.driverUid;
+          onRideExitRequestRef.current?.('Chuyến đi chung đã kết thúc vì xe đã dừng hoặc cất xe.');
         }
-        const afterX = playerRig.root.position.x;
-        if (!checkCollision(afterX, curY, nextZ, afterX, curZ, vehicleDefPre.canFly)) {
-          playerRig.root.position.z = nextZ;
+      }
+
+      let pxNow = playerRig.root.position.x;
+      let pzNow = playerRig.root.position.z;
+      let isMovingLocalDriver = false;
+      let isWheelieNow = false;
+      let isRecklessNow = false;
+      let effectiveVehicle: VehicleId = 'walk';
+      let effectiveDef = VEHICLES[0];
+
+      if (isActivePassenger && ridingDriverEntry && activeRideTarget) {
+        const seatIdx = activeRideTarget.seatIndex;
+        if (
+          !localIsPassengerRef.current ||
+          localPassengerDriverVehicleRef.current !== ridingDriverVehicle ||
+          localPassengerSeatRef.current !== seatIdx
+        ) {
+          localIsPassengerRef.current = true;
+          localPassengerDriverVehicleRef.current = ridingDriverVehicle;
+          localPassengerSeatRef.current = seatIdx;
+          effectiveVehicleRef.current = ridingDriverVehicle;
+          playerRig.setRideState(ridingDriverVehicle, true, seatIdx);
+          const needsHel =
+            ridingDriverVehicle === 'scooter' || ridingDriverVehicle === 'motorbike';
+          playerRig.updateHelmet(curState.wearingHelmet && needsHel);
         }
 
-        const targetAngle = Math.atan2(_moveDir.x, _moveDir.z);
-        let diff = targetAngle - playerRig.root.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        playerRig.root.rotation.y += diff * Math.min(1, dt * 12);
-      }
+        const seatPos = computeSeatWorldPos(
+          ridingDriverEntry.rig.root.position.x,
+          ridingDriverEntry.rig.root.position.y,
+          ridingDriverEntry.rig.root.position.z,
+          ridingDriverEntry.rig.root.rotation.y,
+          ridingDriverVehicle,
+          seatIdx
+        );
+        playerRig.root.position.set(seatPos.x, seatPos.y, seatPos.z);
+        playerRig.root.rotation.y = ridingDriverEntry.rig.root.rotation.y;
+        playerYRef.current = seatPos.y;
+        pxNow = seatPos.x;
+        pzNow = seatPos.z;
+        effectiveVehicle = ridingDriverVehicle;
+        effectiveDef = VEHICLES.find((v) => v.id === ridingDriverVehicle) || VEHICLES[0];
 
-      const pxNow = playerRig.root.position.x;
-      const pzNow = playerRig.root.position.z;
+        playerRig.animate(
+          elapsed,
+          (effectiveDef.speed * (ridingDriverEntry.isReckless ? 1.45 : 1.0)) / 6.5,
+          ridingDriverEntry.isMovingRemote,
+          ridingDriverVehicle,
+          ridingDriverEntry.isWheelie,
+          ridingDriverEntry.isReckless,
+          true
+        );
 
-      // Re-evaluate indoor auto-stow immediately after movement or teleport
-      const isInSchool = pxNow >= -26 && pxNow <= 31 && pzNow >= -30 && pzNow <= 29.2;
-      const isInMuseum = pxNow >= 45.5 && pxNow <= 68.5 && pzNow >= -18.5 && pzNow <= 14.5;
-      const isStowed = (isInSchool || isInMuseum) && curState.equippedVehicle !== 'walk';
-      const effectiveVehicle: VehicleId = isStowed ? 'walk' : curState.equippedVehicle;
-      const effectiveDef = VEHICLES.find((v) => v.id === effectiveVehicle) || VEHICLES[0];
+        if (nowMs - lastNetEmitMs > 300) {
+          lastNetEmitMs = nowMs;
+          onPositionUpdateRef.current(pxNow, pzNow, playerRig.root.rotation.y, 'walk');
+        }
 
-      if (effectiveVehicle !== effectiveVehicleRef.current || isStowed !== isStowedRef.current) {
-        effectiveVehicleRef.current = effectiveVehicle;
-        isStowedRef.current = isStowed;
-        playerRig.updateVehicle(effectiveVehicle);
-        const needsHelmet = effectiveVehicle === 'scooter' || effectiveVehicle === 'motorbike';
-        playerRig.updateHelmet(curState.wearingHelmet && needsHelmet);
-        onStowStateChangeRef.current(isStowed, effectiveVehicle);
-        onPositionUpdateRef.current(pxNow, pzNow, playerRig.root.rotation.y, effectiveVehicle);
-      }
+        if (nearbyRideOfferRef.current !== null) {
+          nearbyRideOfferRef.current = null;
+          onNearbyRideOfferRef.current?.(null);
+        }
+      } else {
+        const justDismounted = localIsPassengerRef.current;
+        if (justDismounted) {
+          localIsPassengerRef.current = false;
+          localPassengerDriverVehicleRef.current = 'walk';
+          playerYRef.current = 0;
+          playerRig.root.position.y = 0;
+        }
 
-      if (isWheelieNow !== prevStuntWheelie || isRecklessNow !== prevStuntReckless) {
-        prevStuntWheelie = isWheelieNow;
-        prevStuntReckless = isRecklessNow;
-        onStuntStateChangeRef.current(isWheelieNow, isRecklessNow);
-      }
+        const curX = playerRig.root.position.x;
+        const curZ = playerRig.root.position.z;
+        const prevZ = curZ;
 
-      // Mandatory helmet check when riding electric scooter / motorbike outdoors
-      if (
-        !isStowed &&
-        (effectiveVehicle === 'scooter' || effectiveVehicle === 'motorbike') &&
-        isMoving &&
-        !curState.wearingHelmet &&
-        nowMs - lastHelmetWarnMs > 12000
-      ) {
-        lastHelmetWarnMs = nowMs;
-        onHelmetViolationRef.current();
-      }
+        const curInSchool = curX >= -26 && curX <= 31 && curZ >= -30 && curZ <= 29.2;
+        const curInMuseum = curX >= 45.5 && curX <= 68.5 && curZ >= -18.5 && curZ <= 14.5;
+        const curStowed = (curInSchool || curInMuseum) && curState.equippedVehicle !== 'walk';
+        const activeVehiclePre: VehicleId = curStowed ? 'walk' : curState.equippedVehicle;
+        const vehicleDefPre = VEHICLES.find((v) => v.id === activeVehiclePre) || VEHICLES[0];
 
-      // Compute 2-Story Museum & Award Stage floor / ramp elevation
-      if (!effectiveDef.canFly) {
-        const inMuseumFootprint = pxNow >= 46.0 && pxNow <= 68.0 && pzNow >= -18.0 && pzNow <= 14.0;
-        const inStairwell = pxNow >= 61.0 && pxNow <= 67.6 && pzNow >= -12.5 && pzNow <= 2.5;
-        const onStageStairs = pxNow >= -18.1 && pxNow <= -16.6 && pzNow >= -1.2 && pzNow <= 5.2;
-        const onStageDeck = pxNow >= -23.4 && pxNow <= -17.9 && pzNow >= -7.1 && pzNow <= 11.1;
+        const canPreStunt =
+          curState.isDelinquent &&
+          !curStowed &&
+          (activeVehiclePre === 'bike' ||
+            activeVehiclePre === 'ebike' ||
+            activeVehiclePre === 'scooter' ||
+            activeVehiclePre === 'motorbike');
+        isWheelieNow = canPreStunt && Boolean(keys['Space'] || wheelieInputRef.current);
+        isRecklessNow =
+          canPreStunt && Boolean(keys['ShiftLeft'] || keys['ShiftRight'] || recklessInputRef.current);
 
-        if (inStairwell) {
-          const frac = THREE.MathUtils.clamp((2.0 - pzNow) / 14.0, 0, 1);
-          playerYRef.current = frac * 5.2;
-        } else if (inMuseumFootprint && playerYRef.current >= 2.8) {
-          playerYRef.current = 5.2;
-        } else if (onStageStairs) {
-          const frac = THREE.MathUtils.clamp((-16.6 - pxNow) / 1.4, 0, 1);
-          playerYRef.current = frac * 0.82;
-        } else if (onStageDeck && playerYRef.current >= 0.35) {
-          playerYRef.current = 0.82;
+        let inX = moveInputRef.current.x;
+        let inY = moveInputRef.current.y;
+        if (!movementPausedRef.current) {
+          if (keys['KeyW'] || keys['ArrowUp']) inY -= 1;
+          if (keys['KeyS'] || keys['ArrowDown']) inY += 1;
+          if (keys['KeyA'] || keys['ArrowLeft']) inX -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
+        }
+
+        const mag = Math.hypot(inX, inY);
+        const isMoving = mag > 0.05;
+        isMovingLocalDriver = isMoving;
+        if (isMoving) {
+          const normX = inX / Math.max(1, mag);
+          const normY = inY / Math.max(1, mag);
+          const sinY = Math.sin(camYaw);
+          const cosY = Math.cos(camYaw);
+          _moveDir.set(normX * cosY + normY * sinY, 0, -normX * sinY + normY * cosY).normalize();
+
+          const moveSpeed = vehicleDefPre.speed * (isRecklessNow ? 1.45 : 1.0);
+          const step = moveSpeed * dt;
+          const curY = playerYRef.current;
+          const nextX = curX + _moveDir.x * step;
+          const nextZ = curZ + _moveDir.z * step;
+
+          if (!checkCollision(nextX, curY, curZ, curX, curZ, vehicleDefPre.canFly)) {
+            playerRig.root.position.x = nextX;
+          }
+          const afterX = playerRig.root.position.x;
+          if (!checkCollision(afterX, curY, nextZ, afterX, curZ, vehicleDefPre.canFly)) {
+            playerRig.root.position.z = nextZ;
+          }
+
+          const targetAngle = Math.atan2(_moveDir.x, _moveDir.z);
+          let diff = targetAngle - playerRig.root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          playerRig.root.rotation.y += diff * Math.min(1, dt * 12);
+        }
+
+        pxNow = playerRig.root.position.x;
+        pzNow = playerRig.root.position.z;
+
+        // Re-evaluate indoor auto-stow immediately after movement or teleport
+        const isInSchool = pxNow >= -26 && pxNow <= 31 && pzNow >= -30 && pzNow <= 29.2;
+        const isInMuseum = pxNow >= 45.5 && pxNow <= 68.5 && pzNow >= -18.5 && pzNow <= 14.5;
+        const isStowed = (isInSchool || isInMuseum) && curState.equippedVehicle !== 'walk';
+        effectiveVehicle = isStowed ? 'walk' : curState.equippedVehicle;
+        effectiveDef = VEHICLES.find((v) => v.id === effectiveVehicle) || VEHICLES[0];
+
+        if (
+          justDismounted ||
+          effectiveVehicle !== effectiveVehicleRef.current ||
+          isStowed !== isStowedRef.current
+        ) {
+          effectiveVehicleRef.current = effectiveVehicle;
+          isStowedRef.current = isStowed;
+          playerRig.setRideState(effectiveVehicle, false, 0);
+          const needsHelmet = effectiveVehicle === 'scooter' || effectiveVehicle === 'motorbike';
+          playerRig.updateHelmet(curState.wearingHelmet && needsHelmet);
+          onStowStateChangeRef.current(isStowed, effectiveVehicle);
+          onPositionUpdateRef.current(pxNow, pzNow, playerRig.root.rotation.y, effectiveVehicle);
+        }
+
+        if (isWheelieNow !== prevStuntWheelie || isRecklessNow !== prevStuntReckless) {
+          prevStuntWheelie = isWheelieNow;
+          prevStuntReckless = isRecklessNow;
+          onStuntStateChangeRef.current(isWheelieNow, isRecklessNow);
+        }
+
+        // Mandatory helmet check when riding electric scooter / motorbike outdoors
+        if (
+          !isStowed &&
+          (effectiveVehicle === 'scooter' || effectiveVehicle === 'motorbike') &&
+          isMoving &&
+          !curState.wearingHelmet &&
+          nowMs - lastHelmetWarnMs > 12000
+        ) {
+          lastHelmetWarnMs = nowMs;
+          onHelmetViolationRef.current();
+        }
+
+        // Compute 2-Story Museum & Award Stage floor / ramp elevation
+        if (!effectiveDef.canFly) {
+          const inMuseumFootprint = pxNow >= 46.0 && pxNow <= 68.0 && pzNow >= -18.0 && pzNow <= 14.0;
+          const inStairwell = pxNow >= 61.0 && pxNow <= 67.6 && pzNow >= -12.5 && pzNow <= 2.5;
+          const onStageStairs = pxNow >= -18.1 && pxNow <= -16.6 && pzNow >= -1.2 && pzNow <= 5.2;
+          const onStageDeck = pxNow >= -23.4 && pxNow <= -17.9 && pzNow >= -7.1 && pzNow <= 11.1;
+
+          if (inStairwell) {
+            const frac = THREE.MathUtils.clamp((2.0 - pzNow) / 14.0, 0, 1);
+            playerYRef.current = frac * 5.2;
+          } else if (inMuseumFootprint && playerYRef.current >= 2.8) {
+            playerYRef.current = 5.2;
+          } else if (onStageStairs) {
+            const frac = THREE.MathUtils.clamp((-16.6 - pxNow) / 1.4, 0, 1);
+            playerYRef.current = frac * 0.82;
+          } else if (onStageDeck && playerYRef.current >= 0.35) {
+            playerYRef.current = 0.82;
+          } else {
+            playerYRef.current = 0;
+          }
         } else {
           playerYRef.current = 0;
         }
-      } else {
-        playerYRef.current = 0;
-      }
-      playerRig.root.position.y = playerYRef.current;
+        playerRig.root.position.y = playerYRef.current;
 
-      playerRig.animate(
-        elapsed,
-        (effectiveDef.speed * (isRecklessNow ? 1.45 : 1.0)) / 6.5,
-        isMoving,
-        effectiveVehicle,
-        isWheelieNow,
-        isRecklessNow
-      );
-
-      // Emit local player transform for multiplayer & crosswalk HUD
-      if ((isMoving || teleported) && nowMs - lastNetEmitMs > 160) {
-        lastNetEmitMs = nowMs;
-        onPositionUpdateRef.current(
-          pxNow,
-          pzNow,
-          playerRig.root.rotation.y,
-          effectiveVehicle
+        playerRig.animate(
+          elapsed,
+          (effectiveDef.speed * (isRecklessNow ? 1.45 : 1.0)) / 6.5,
+          isMoving,
+          effectiveVehicle,
+          isWheelieNow,
+          isRecklessNow,
+          false
         );
+
+        // Emit local player transform for multiplayer & crosswalk HUD
+        if ((isMoving || teleported) && nowMs - lastNetEmitMs > 160) {
+          lastNetEmitMs = nowMs;
+          onPositionUpdateRef.current(
+            pxNow,
+            pzNow,
+            playerRig.root.rotation.y,
+            effectiveVehicle
+          );
+        }
+
+        // Exact stop-line crossing: Z = 33.3 (school side -> road) or Z = 42.7 (town side -> road)
+        const tlCheck = getTrafficLightState(nowMs);
+        const crossedSouthStop = prevZ < 33.3 && pzNow >= 33.3;
+        const crossedNorthStop = prevZ > 42.7 && pzNow <= 42.7;
+        if (
+          !teleported &&
+          !effectiveDef.canFly &&
+          tlCheck.phase === 'red' &&
+          (crossedSouthStop || crossedNorthStop) &&
+          Math.abs(pxNow) <= 24 &&
+          nowMs - lastViolationTriggerMs > 8000
+        ) {
+          lastViolationTriggerMs = nowMs;
+          onRedLightViolationRef.current();
+        }
+
+        // Check nearby multi-passenger vehicles to offer shared ride [F]
+        let bestOffer: RideOffer | null = null;
+        let bestOfferDist = 4.6;
+        const rList = remotePlayersRef.current;
+        for (let i = 0; i < rList.length; i++) {
+          const rp = rList[i];
+          if (rp.ridingDriverUid || rp.equippedVehicle === 'walk') continue;
+          const cap = getVehicleCapacity(rp.equippedVehicle);
+          if (cap <= 1) continue;
+          const drvEntry = remoteMapRef.current.get(rp.uid);
+          const drvX = drvEntry ? drvEntry.rig.root.position.x : rp.x;
+          const drvZ = drvEntry ? drvEntry.rig.root.position.z : rp.z;
+          const d = Math.hypot(pxNow - drvX, pzNow - drvZ);
+          if (d <= bestOfferDist) {
+            const usedSeats = new Set<number>();
+            for (let j = 0; j < rList.length; j++) {
+              const p = rList[j];
+              if (p.ridingDriverUid === rp.uid) {
+                usedSeats.add(p.ridingSeatIndex || 1);
+              }
+            }
+            let freeSeat = -1;
+            for (let s = 1; s < cap; s++) {
+              if (!usedSeats.has(s)) {
+                freeSeat = s;
+                break;
+              }
+            }
+            if (freeSeat !== -1) {
+              bestOfferDist = d;
+              bestOffer = {
+                driverUid: rp.uid,
+                driverName: rp.studentName,
+                vehicleId: rp.equippedVehicle,
+                freeSeatIndex: freeSeat,
+                occupiedCount: 1 + usedSeats.size,
+                capacity: cap,
+              };
+            }
+          }
+        }
+
+        const prevOffer = nearbyRideOfferRef.current;
+        if (
+          prevOffer?.driverUid !== bestOffer?.driverUid ||
+          prevOffer?.freeSeatIndex !== bestOffer?.freeSeatIndex ||
+          prevOffer?.vehicleId !== bestOffer?.vehicleId ||
+          prevOffer?.occupiedCount !== bestOffer?.occupiedCount
+        ) {
+          nearbyRideOfferRef.current = bestOffer;
+          onNearbyRideOfferRef.current?.(bestOffer);
+        }
       }
 
-      // Synchronized 3D Traffic Light & Stop-Line Glow + Exact Stop-Line Violation Detection
+      // 3. Attach remote passenger players to their driver's exact interpolated 3D position
+      remoteMapRef.current.forEach((entry, uid) => {
+        if (!entry.attachedVehicle) return;
+        const drvUid = entry.ridingDriverUid;
+        let drvRoot: THREE.Group | null = null;
+        let drvMoving = false;
+        let drvWheelie = false;
+        let drvReckless = false;
+        const drvVeh = entry.attachedVehicle;
+
+        if (drvUid === myUidRef.current) {
+          drvRoot = playerRig.root;
+          drvMoving = isMovingLocalDriver;
+          drvWheelie = isWheelieNow;
+          drvReckless = isRecklessNow;
+        } else {
+          const drvEntry = remoteMapRef.current.get(drvUid);
+          if (drvEntry) {
+            drvRoot = drvEntry.rig.root;
+            drvMoving = drvEntry.isMovingRemote;
+            drvWheelie = drvEntry.isWheelie;
+            drvReckless = drvEntry.isReckless;
+          }
+        }
+
+        if (drvRoot) {
+          const sp = computeSeatWorldPos(
+            drvRoot.position.x,
+            drvRoot.position.y,
+            drvRoot.position.z,
+            drvRoot.rotation.y,
+            drvVeh,
+            entry.ridingSeatIndex
+          );
+          entry.rig.root.position.set(sp.x, sp.y, sp.z);
+          entry.rig.root.rotation.y = drvRoot.rotation.y;
+          const rv = VEHICLES.find((v) => v.id === drvVeh) || VEHICLES[0];
+          entry.rig.animate(
+            elapsed,
+            (rv.speed * (drvReckless ? 1.45 : 1.0)) / 6.5,
+            drvMoving,
+            drvVeh,
+            drvWheelie,
+            drvReckless,
+            true
+          );
+        } else {
+          entry.rig.animate(elapsed + uid.charCodeAt(0) * 0.2, 1, false, 'walk', false, false, false);
+        }
+      });
+
+      // Synchronized 3D Traffic Light & Stop-Line Glow
       const tl = getTrafficLightState(nowMs);
       campus.trafficLights.redMats.forEach((m) => {
         m.emissiveIntensity = tl.phase === 'red' ? 2.4 : 0.04;
@@ -1307,21 +1721,6 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         m.emissiveIntensity = tl.phase === 'red' ? 1.5 : 0.85;
       });
 
-      // Exact stop-line crossing: Z = 33.3 (school side -> road) or Z = 42.7 (town side -> road)
-      const crossedSouthStop = prevZ < 33.3 && pzNow >= 33.3;
-      const crossedNorthStop = prevZ > 42.7 && pzNow <= 42.7;
-      if (
-        !teleported &&
-        !effectiveDef.canFly &&
-        tl.phase === 'red' &&
-        (crossedSouthStop || crossedNorthStop) &&
-        Math.abs(pxNow) <= 24 &&
-        nowMs - lastViolationTriggerMs > 8000
-      ) {
-        lastViolationTriggerMs = nowMs;
-        onRedLightViolationRef.current();
-      }
-
       for (let i = 0; i < campus.animatedProps.length; i++) {
         campus.animatedProps[i](elapsed);
       }
@@ -1336,34 +1735,6 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         trophyGem.position.y = 3.8 + Math.sin(elapsed * 3.2) * 0.25;
         stageRing.rotation.z = elapsed * 0.8;
       }
-
-      // Smoothly interpolate & animate real multiplayer players
-      remoteMapRef.current.forEach((entry, uid) => {
-        const dx = entry.targetX - entry.rig.root.position.x;
-        const dz = entry.targetZ - entry.rig.root.position.z;
-        const dist = Math.hypot(dx, dz);
-        const lerpF = 1 - Math.exp(-9.0 * dt);
-        entry.rig.root.position.x += dx * lerpF;
-        entry.rig.root.position.z += dz * lerpF;
-        const rx = entry.rig.root.position.x;
-        const rz = entry.rig.root.position.z;
-        const targetRemoteY =
-          rx >= -23.4 && rx <= -17.9 && rz >= -7.1 && rz <= 11.1 ? 0.82 : 0;
-        entry.rig.root.position.y += (targetRemoteY - entry.rig.root.position.y) * lerpF;
-        let rDiff = entry.targetRotY - entry.rig.root.rotation.y;
-        while (rDiff > Math.PI) rDiff -= Math.PI * 2;
-        while (rDiff < -Math.PI) rDiff += Math.PI * 2;
-        entry.rig.root.rotation.y += rDiff * lerpF;
-        const rv = VEHICLES.find((v) => v.id === entry.vehicleId) || VEHICLES[0];
-        entry.rig.animate(
-          elapsed + uid.charCodeAt(0) * 0.2,
-          (rv.speed * (entry.isReckless ? 1.45 : 1.0)) / 6.5,
-          dist > 0.08,
-          entry.vehicleId,
-          entry.isWheelie,
-          entry.isReckless
-        );
-      });
 
       for (let i = 0; i < npcRigsRef.current.length; i++) {
         const npc = npcRigsRef.current[i];
@@ -1467,7 +1838,7 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         onNearestZoneRef.current(foundZone);
       }
 
-      const flyLift = effectiveDef.canFly ? 2.1 : 0;
+      const flyLift = !isActivePassenger && effectiveDef.canFly ? 2.1 : 0;
       const py = playerYRef.current;
       const horizDist = camDist * Math.cos(camPitch);
       const vertDist = camDist * Math.sin(camPitch) + 1.6 + flyLift + py;

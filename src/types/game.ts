@@ -20,9 +20,21 @@ export type OutfitId =
   | 'ethnic_lolo'
   | 'ethnic_tay_nung'
   | 'ethnic_hmong'
-  | 'ethnic_dao';
+  | 'ethnic_dao'
+  | 'nfc_black_tee'
+  | 'lv_white_red'
+  | 'plaid_red_jeans'
+  | 'burgundy_paris'
+  | 'dior_black_bag'
+  | 'est1992_grunge'
+  | 'stripe_grey_white'
+  | 'babydoll_white'
+  | 'ontop_green'
+  | 'sweetness_cat'
+  | 'couple_brown_heart'
+  | 'couple_red_heart';
 
-export type VehicleId = 'walk' | 'bike' | 'scooter' | 'motorbike' | 'car' | 'plane';
+export type VehicleId = 'walk' | 'bike' | 'ebike' | 'scooter' | 'motorbike' | 'car' | 'plane';
 
 export type SupplyId = 'basic_books' | 'casio_kit' | 'ergonomic_bag' | 'ipad_pro' | 'ar_workstation';
 
@@ -69,6 +81,8 @@ export interface VehicleDef {
   speed: number;
   canFly: boolean;
   unlockLevel: number;
+  seats: number;
+  previewImage?: string;
 }
 
 export interface OutfitDef {
@@ -79,6 +93,8 @@ export interface OutfitDef {
   genderTag: 'male' | 'female' | 'unisex';
   previewPrimary: string;
   previewSecondary: string;
+  previewImage?: string;
+  isCouple?: boolean;
 }
 
 export interface VendingDrinkDef {
@@ -250,7 +266,10 @@ export interface PlayerPresence {
   skinTone: string;
   equippedUniform: UniformId;
   equippedOutfit: OutfitId;
+  customShirtText?: string;
   equippedVehicle: VehicleId;
+  ridingDriverUid?: string;
+  ridingSeatIndex?: number;
   vipClaimed: boolean;
   isDelinquent: boolean;
   wearingHelmet: boolean;
@@ -359,6 +378,7 @@ export interface PlayerState {
   ownedUniforms: UniformId[];
   equippedOutfit: OutfitId;
   ownedOutfits: OutfitId[];
+  customShirtText: string;
   equippedVehicle: VehicleId;
   ownedVehicles: VehicleId[];
   equippedSupply: SupplyId;

@@ -39,6 +39,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { MuseumTabId } from './MuseumModal';
+import { RideOffer, RidingWithInfo } from './SchoolViewport3D';
 import {
   DAY_LABELS,
   formatVND,
@@ -104,6 +105,10 @@ interface GameHUDProps {
   onAcceptStageInvite?: (award: StageAward) => void;
   onDismissStageInvite?: () => void;
   onWatchStageCeremony?: () => void;
+  nearbyRideOffer?: RideOffer | null;
+  ridingWith?: RidingWithInfo | null;
+  onBoardRide?: (offer: RideOffer) => void;
+  onLeaveRide?: () => void;
 }
 
 const SUBJECT_ROOMS: Array<{
@@ -165,6 +170,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onAcceptStageInvite,
   onDismissStageInvite,
   onWatchStageCeremony,
+  nearbyRideOffer = null,
+  ridingWith = null,
+  onBoardRide,
+  onLeaveRide,
 }) => {
   const [dockExpanded, setDockExpanded] = useState(true);
   const [showRoomsPicker, setShowRoomsPicker] = useState(false);
@@ -183,7 +192,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const canDoStunts =
     playerState.isDelinquent &&
     !isVehicleStowed &&
-    (effectiveVehicle === 'bike' || effectiveVehicle === 'scooter' || effectiveVehicle === 'motorbike');
+    !ridingWith &&
+    (effectiveVehicle === 'bike' ||
+      effectiveVehicle === 'ebike' ||
+      effectiveVehicle === 'scooter' ||
+      effectiveVehicle === 'motorbike');
 
   const setPad = (x: number, y: number) => {
     moveInputRef.current.x = x;
@@ -258,10 +271,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div>
               <span className="text-[11px] text-slate-400 block">Phương tiện</span>
               <span className="font-medium text-sky-300 whitespace-nowrap block">
-                {vehicle.name.split(' ')[0]} {vehicle.name.split(' ')[1] || ''}
-                {isVehicleStowed ? (
+                {ridingWith
+                  ? `Đi nhờ (${ridingWith.seatIndex + 1}/${ridingWith.capacity})`
+                  : `${vehicle.name.split(' ')[0]} ${vehicle.name.split(' ')[1] || ''}`}
+                {!ridingWith && vehicle.seats > 1 && !isVehicleStowed && (
+                  <span className="text-slate-400 text-[10px] font-mono-nums"> ({vehicle.seats} chỗ)</span>
+                )}
+                {!ridingWith && isVehicleStowed ? (
                   <span className="text-amber-300 text-[10px]"> (Đã cất)</span>
-                ) : needsHelmetOutdoors && !playerState.wearingHelmet ? (
+                ) : !ridingWith && needsHelmetOutdoors && !playerState.wearingHelmet ? (
                   <span className="text-rose-400 text-[10px] font-bold"> · Ko Mũ!</span>
                 ) : null}
               </span>
@@ -637,8 +655,62 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Bottom Area: Proximity Prompt + Admin-Only Collapsible Dock */}
+      {/* Bottom Area: Ride-Sharing Prompt + Proximity Prompt + Admin-Only Collapsible Dock */}
       <div className="flex flex-col items-center gap-2.5">
+        {ridingWith && (
+          <div className="pointer-events-auto bg-slate-900/95 border border-sky-400/70 rounded-xl px-4 py-2.5 shadow-xl flex items-center gap-4">
+            <Users className="w-4 h-4 text-sky-300 shrink-0" />
+            <div>
+              <p className="font-display font-bold text-sm text-white">
+                Đang ngồi ghế {ridingWith.seatIndex + 1}/{ridingWith.capacity} ·{' '}
+                {VEHICLES.find((v) => v.id === ridingWith.vehicleId)?.name || 'Phương tiện'}
+              </p>
+              <p className="text-xs text-sky-300">
+                Đi chung cùng bạn {ridingWith.driverName}
+              </p>
+            </div>
+            {onLeaveRide && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPad(0, 0);
+                  onLeaveRide();
+                }}
+                className="px-3.5 py-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs whitespace-nowrap"
+              >
+                [F] Xuống xe
+              </button>
+            )}
+          </div>
+        )}
+
+        {!ridingWith && nearbyRideOffer && (
+          <div className="pointer-events-auto bg-slate-900/95 border border-emerald-400/70 rounded-xl px-4 py-2.5 shadow-xl flex items-center gap-4">
+            <Users className="w-4 h-4 text-emerald-300 shrink-0" />
+            <div>
+              <p className="font-display font-bold text-sm text-white">
+                Đi nhờ {VEHICLES.find((v) => v.id === nearbyRideOffer.vehicleId)?.name || 'Xe'} của{' '}
+                {nearbyRideOffer.driverName}
+              </p>
+              <p className="text-xs text-emerald-300 font-mono-nums">
+                Còn chỗ trống ({nearbyRideOffer.occupiedCount}/{nearbyRideOffer.capacity} người)
+              </p>
+            </div>
+            {onBoardRide && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPad(0, 0);
+                  onBoardRide(nearbyRideOffer);
+                }}
+                className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs whitespace-nowrap"
+              >
+                [F] Lên xe cùng
+              </button>
+            )}
+          </div>
+        )}
+
         {nearestZone && (
           <div className="pointer-events-auto bg-slate-900/95 border border-amber-400/70 rounded-xl px-4 py-2.5 shadow-xl flex items-center gap-4">
             <div>
