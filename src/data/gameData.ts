@@ -585,7 +585,7 @@ export const GRAB_MISSIONS: Array<Omit<ActiveGrabMission, 'id' | 'stage'>> = [
     missionKind: 'food',
     title: 'GrabFood: Ship Trà Chanh Startup',
     customer: 'Hội Game Thủ Net 8A3',
-    pickupLabel: 'CLB Khởi Nghiệp 8A3 (Dãy Đông)',
+    pickupLabel: 'Không Gian 54 Dân Tộc (Dãy Đông)',
     pickupX: 17.5,
     pickupZ: 2,
     targetLabel: 'Quán Net Cyber 8A3',
@@ -634,34 +634,92 @@ export interface LiteraturePuzzle {
 
 export const LITERATURE_PUZZLES: LiteraturePuzzle[] = [
   {
-    prompt: 'Hoàn thiện câu ca dao: "Công cha như núi Thái Sơn / Nghĩa mẹ như nước..."',
-    options: ['trong nguồn chảy ra', 'biển Đông dạt dào', 'sông sâu êm đềm', 'mưa rơi đầu nguồn'],
+    prompt: 'Văn bản "Lễ hội rửa làng của người Lô Lô" (Ngữ văn 8) thuộc thể loại văn bản nào?',
+    options: [
+      'Văn bản thông tin (thuyết minh thuật lại một sự kiện)',
+      'Truyện ngắn hiện thực phê phán',
+      'Thơ thất ngôn bát cú Đường luật',
+      'Văn bản nghị luận xã hội',
+    ],
     correctIndex: 0,
-    note: 'Câu ca dao quen thuộc ca ngợi công ơn sinh thành của cha mẹ.',
+    note: 'Đây là văn bản thông tin giới thiệu chi tiết nguồn gốc, trình tự nghi thức và ý nghĩa của lễ hội rửa làng.',
   },
   {
-    prompt: 'Tác phẩm "Hịch tướng sĩ" (Ngữ văn 8) là kiệt tác của vị danh tướng nào?',
-    options: ['Nguyễn Trãi', 'Trần Quốc Tuấn', 'Lý Thường Kiệt', 'Quang Trung'],
-    correctIndex: 1,
-    note: 'Hưng Đạo Đại Vương Trần Quốc Tuấn viết Hịch tướng sĩ khích lệ quân sĩ.',
-  },
-  {
-    prompt: 'Tác giả của truyện ngắn "Lão Hạc" là nhà văn hiện thực phê phán nào?',
-    options: ['Ngô Tất Tố', 'Nguyên Hồng', 'Nam Cao', 'Vũ Trọng Phụng'],
-    correctIndex: 2,
-    note: 'Nam Cao sáng tác "Lão Hạc" năm 1943.',
-  },
-  {
-    prompt: 'Trong câu "Mặt trời của bắp thì nằm trên đồi / Mặt trời của mẹ em nằm trên lưng", tác giả sử dụng biện pháp tu từ gì?',
-    options: ['Nói quá', 'Ẩn dụ', 'Đảo ngữ', 'Chơi chữ'],
-    correctIndex: 1,
-    note: 'Hình ảnh "Mặt trời của mẹ" ẩn dụ cho em bé trên lưng mẹ.',
-  },
-  {
-    prompt: 'Ai là tác giả bài thơ "Ông đồ" nổi tiếng trong phong trào Thơ mới?',
-    options: ['Vũ Đình Liên', 'Xuân Diệu', 'Huy Cận', 'Tế Hanh'],
+    prompt: 'Mục đích chính của Lễ hội rửa làng (Lô Chư Hô) đối với đồng bào dân tộc Lô Lô là gì?',
+    options: [
+      'Cầu thần linh xua đuổi tà ma, dịch bệnh, gột rửa xui rủi và cầu bình an, mùa màng bội thu',
+      'Thi đấu đua thuyền vượt thác trên sông lớn',
+      'Tổng kết điểm thi đua cuối năm học',
+      'Mừng tân gia ngôi nhà mới xây của một hộ gia đình',
+    ],
     correctIndex: 0,
-    note: 'Bài thơ "Ông đồ" của Vũ Đình Liên khắc họa nét đẹp văn hóa xưa.',
+    note: 'Lễ hội giúp thanh tẩy không gian bản làng, cầu sức khỏe cho người và gia súc, mùa màng tươi tốt.',
+  },
+  {
+    prompt: 'Người Lô Lô sinh sống tập trung chủ yếu ở những tỉnh vùng núi cao phía Bắc nào?',
+    options: [
+      'Hà Giang (Đồng Văn, Mèo Vạc) và Cao Bằng (Bảo Lạc, Bảo Lâm)',
+      'Sóc Trăng và Trà Vinh ở Đồng bằng sông Cửu Long',
+      'Ninh Thuận và Bình Thuận vùng Duyên hải Nam Trung Bộ',
+      'Gia Lai và Kon Tum vùng Tây Nguyên',
+    ],
+    correctIndex: 0,
+    note: 'Người Lô Lô thuộc nhóm ngôn ngữ Tạng - Miến, sinh sống lâu đời trên các vùng núi cao Hà Giang và Cao Bằng.',
+  },
+  {
+    prompt: 'Trước khi làm lễ rửa làng, dân bản dựng cổng bằng cành cây xanh/cành gai ở lối vào làng nhằm mục đích gì?',
+    options: [
+      'Ngăn chặn tà ma, khí xấu quay trở lại quấy phá bản làng trong thời gian hành lễ',
+      'Làm biển báo chỉ đường cho du khách đi bộ',
+      'Trang trí làm sân khấu ca nhạc hiện đại',
+      'Tạo hàng rào phơi nông sản sau thu hoạch',
+    ],
+    correctIndex: 0,
+    note: 'Cổng cây thiêng là ranh giới tâm linh báo hiệu bản đang làm lễ rửa làng, ngăn tà khí xâm nhập.',
+  },
+  {
+    prompt: 'Nhạc cụ linh thiêng nào luôn vang lên trong lễ cúng và các điệu múa của người Lô Lô để gọi thần linh chứng giám?',
+    options: [
+      'Đôi Trống đồng cổ (trống đực và trống cái)',
+      'Đàn bầu và đàn nguyệt',
+      'Kèn saxophone phương Tây',
+      'Đàn đá Tây Nguyên',
+    ],
+    correctIndex: 0,
+    note: 'Trống đồng cổ là bảo vật truyền đời của người Lô Lô, tượng trưng cho trời đất và tiếng gọi tổ tiên.',
+  },
+  {
+    prompt: 'Trong đoàn rước nghi lễ rửa làng, những người hóa trang quấn đầy rơm cỏ, lá cây nhảy múa được gọi là gì?',
+    options: [
+      'Nhân vật "Ma Cỏ" nhảy múa xua đuổi tà ma và mang lại tiếng cười cho dân bản',
+      'Đội múa lân sư rồng',
+      'Đội kịch câm đường phố',
+      'Nhân vật chú Tễu trong múa rối nước',
+    ],
+    correctIndex: 0,
+    note: 'Điệu múa Ma Cỏ vừa thể hiện nghi thức đuổi tà ma ra khỏi bản, vừa tạo bầu không khí gắn kết vui tươi.',
+  },
+  {
+    prompt: 'Sau khi dùng cành lá nhúng nước thơm vẩy khắp ngõ xóm và nhà cửa, dân bản thường làm gì để cầu may mắn?',
+    options: [
+      'Buộc sợi chỉ đỏ / chỉ ngũ sắc vào cổ tay và cùng nhau quây quần thụ lộc chung',
+      'Thả đèn hoa đăng xuống biển khơi',
+      'Chạy đua marathon quanh thị trấn',
+      'Đóng cửa ở riêng từng nhà suốt một tuần',
+    ],
+    correctIndex: 0,
+    note: 'Sợi chỉ đỏ buộc cổ tay tượng trưng cho sự che chở của thần linh, mang lại may mắn và bình an.',
+  },
+  {
+    prompt: 'Nét đặc sắc nổi bật trên trang phục truyền thống của phụ nữ dân tộc Lô Lô tham dự lễ hội là gì?',
+    options: [
+      'Áo váy ghép từ hàng trăm mảnh vải tam giác, hình vuông đa sắc màu rực rỡ',
+      'Áo bà ba đen đơn sắc và khăn rằn',
+      'Áo dài trắng trơn không hoa văn',
+      'Áo choàng lông cừu màu trắng',
+    ],
+    correctIndex: 0,
+    note: 'Nghệ thuật ghép vải thủ công tinh xảo tạo nên bộ trang phục Lô Lô rực rỡ như vườn hoa trên núi đá.',
   },
 ];
 

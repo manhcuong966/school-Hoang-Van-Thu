@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { LogIn, School, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { AdminPanelModal } from './components/AdminPanelModal';
+import { EthnicExhibitionModal } from './components/EthnicExhibitionModal';
 import { GameHUD } from './components/GameHUD';
 import { HubModal } from './components/HubModal';
 import { LessonModal } from './components/LessonModal';
@@ -275,6 +276,7 @@ function MainApp() {
     open: false,
     tab: 'floor1',
   });
+  const [ethnicModalOpen, setEthnicModalOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [shopServiceMode, setShopServiceMode] = useState<ShopServiceMode>(null);
   const [isVehicleStowed, setIsVehicleStowed] = useState(false);
@@ -716,6 +718,7 @@ function MainApp() {
     setShowProfile(false);
     setShopServiceMode(null);
     setMuseumModal({ open: false, tab: 'floor1' });
+    setEthnicModalOpen(false);
     await signOutUser();
   };
 
@@ -802,6 +805,11 @@ function MainApp() {
         return;
       }
 
+      if (zone.id === 'startup_booth') {
+        setEthnicModalOpen(true);
+        return;
+      }
+
       if (zone.id === 'museum_stairs') {
         const goingDown = zone.label.includes('Xuống Tầng 1');
         teleportTargetRef.current = goingDown
@@ -866,8 +874,6 @@ function MainApp() {
         setActiveSubjectRoom('english');
       } else if (zone.id === 'gate') {
         setHubTab('uniform');
-      } else if (zone.id === 'startup_booth') {
-        setHubTab('career');
       } else if (zone.id === 'bookstore' || zone.id === 'vehicle_shop') {
         setHubTab('shop');
       } else if (zone.id === 'jollibee') {
@@ -1332,6 +1338,32 @@ function MainApp() {
     }
   };
 
+  const handleCompleteLoloFestivalReward = () => {
+    if (!hasFullAccessRef.current) {
+      showToast('Đã trải nghiệm Lễ hội Rửa làng Lô Lô (Chế độ Khách Tham Quan)!');
+      return;
+    }
+    setPlayerState((prev) => {
+      if (!hasFullAccessRef.current || prev.completedDeedIdsToday.includes('lolo_festival_today')) {
+        showToast('Bạn đã hoàn thành Lễ hội Rửa làng hôm nay và ôn lại nghi thức Lô Lô!');
+        return prev;
+      }
+      const prog = applyXpGain(prev, 60);
+      if (prog.leveledUp) soundEngine.playLevelUp();
+      else soundEngine.playGoodDeed();
+      showToast('Hoàn thành Lễ hội Rửa làng Lô Lô! +25.000đ, +60 XP & +35 Điểm Người Tốt!');
+      return {
+        ...prev,
+        money: prev.money + 25000,
+        goodPoints: prev.goodPoints + 35,
+        weeklyScore: prev.weeklyScore + 95,
+        xp: prog.xp,
+        level: prog.level,
+        completedDeedIdsToday: [...prev.completedDeedIdsToday, 'lolo_festival_today'],
+      };
+    });
+  };
+
   const handleCopyUid = (uid: string) => {
     navigator.clipboard?.writeText(uid).catch(() => {});
     showToast(`Đã sao chép UID: ${uid}`);
@@ -1593,6 +1625,7 @@ function MainApp() {
               if (requireActivityAccess()) setActiveVenue(v);
             }}
             onOpenMuseum={(tab) => setMuseumModal({ open: true, tab })}
+            onOpenEthnicExhibition={() => setEthnicModalOpen(true)}
             onInteractZone={handleInteractZone}
             onQuickTravel={handleQuickTravel}
           />
@@ -1738,6 +1771,14 @@ function MainApp() {
             onPlayMuseumQuizReward={handleMuseumQuizReward}
             onClawMachineReward={handleClawMachineReward}
             onTeleportFloor={handleTeleportMuseumFloor}
+          />
+
+          <EthnicExhibitionModal
+            isOpen={ethnicModalOpen}
+            onClose={() => setEthnicModalOpen(false)}
+            hasFullAccess={hasFullAccess}
+            alreadyRewardedToday={playerState.completedDeedIdsToday.includes('lolo_festival_today')}
+            onCompleteFestivalReward={handleCompleteLoloFestivalReward}
           />
         </>
       )}

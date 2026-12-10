@@ -438,7 +438,7 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     color: string;
   }> = [
     { zoneId: 'math_room', x: -14, title: 'PHÒNG TOÁN 8', subtitle: 'TÍNH NHẨM NHANH (+10K)', color: '#0284c7' },
-    { zoneId: 'literature_room', x: -5, title: 'PHÒNG NGỮ VĂN', subtitle: 'TRÒ CHƠI VĂN HỌC (+10K)', color: '#b45309' },
+    { zoneId: 'literature_room', x: -5, title: 'PHÒNG NGỮ VĂN', subtitle: 'LỄ HỘI RỬA LÀNG (+10K)', color: '#b45309' },
     { zoneId: 'art_room', x: 4, title: 'PHÒNG MĨ THUẬT', subtitle: 'XƯỞNG PHA MÀU (+10K)', color: '#be185d' },
     { zoneId: 'music_room', x: 13, title: 'PHÒNG ÂM NHẠC', subtitle: 'ĐÀN PIANO 8A3 (+10K)', color: '#6d28d9' },
   ];
@@ -496,19 +496,69 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   engSign.position.set(19.8, 3.6, -7);
   schoolBuilding.add(engSign);
 
-  const startupSignTex = createSignTexture(
-    'CLB KHỞI NGHIỆP 8A3',
-    'LÀM THÊM & ĐẦU TƯ',
-    '#1e3a8a',
-    '#ffffff',
+  const ethnicSignTex = createSignTexture(
+    'TRƯNG BÀY 54 DÂN TỘC',
+    'TRẢI NGHIỆM LỄ HỘI LÔ LÔ',
+    '#991b1b',
+    '#fef3c7',
     maxAniso
   );
-  const startupSign = new THREE.Mesh(
-    new THREE.BoxGeometry(0.25, 1.3, 4.4),
-    new THREE.MeshStandardMaterial({ map: startupSignTex, roughness: 0.4 })
+  const ethnicSign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.25, 1.35, 4.6),
+    new THREE.MeshStandardMaterial({ map: ethnicSignTex, roughness: 0.4 })
   );
-  startupSign.position.set(19.8, 3.6, 2);
-  schoolBuilding.add(startupSign);
+  ethnicSign.position.set(19.8, 3.7, 2);
+  schoolBuilding.add(ethnicSign);
+
+  // Cultural Exhibition Props: Lô Lô sacred green-branch archway, bronze drum & 54-ethnic panels
+  const exhibitionGroup = new THREE.Group();
+  const bambooMat = new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.72 });
+  const sacredLeafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+  const bronzeDrumMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    metalness: 0.72,
+    roughness: 0.28,
+  });
+  const brocadeColors = [0xdc2626, 0xf59e0b, 0x059669, 0x2563eb];
+
+  [0.3, 3.7].forEach((az) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.7, 8), bambooMat);
+    post.position.set(18.6, 1.35, az);
+    post.castShadow = true;
+    exhibitionGroup.add(post);
+  });
+  const archBeam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 3.8), bambooMat);
+  archBeam.position.set(18.6, 2.7, 2.0);
+  exhibitionGroup.add(archBeam);
+  for (let b = 0; b < 5; b++) {
+    const leafCluster = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), sacredLeafMat);
+    leafCluster.position.set(18.6, 2.86, 0.5 + b * 0.75);
+    exhibitionGroup.add(leafCluster);
+  }
+
+  // Miniature Lô Lô Bronze Drum on pedestal
+  const drumPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.7), doorWoodMat);
+  drumPedestal.position.set(19.05, 0.275, 2.0);
+  drumPedestal.castShadow = true;
+  exhibitionGroup.add(drumPedestal);
+  const bronzeDrumBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.24, 0.44, 16),
+    bronzeDrumMat
+  );
+  bronzeDrumBody.position.set(19.05, 0.77, 2.0);
+  bronzeDrumBody.castShadow = true;
+  exhibitionGroup.add(bronzeDrumBody);
+
+  // Flanking 54-ethnic patchwork display boards
+  [-0.5, 4.5].forEach((pz, idx) => {
+    const panelFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 1.9, 1.15),
+      new THREE.MeshStandardMaterial({ color: brocadeColors[idx % brocadeColors.length], roughness: 0.5 })
+    );
+    panelFrame.position.set(19.72, 1.45, pz);
+    exhibitionGroup.add(panelFrame);
+  });
+  schoolBuilding.add(exhibitionGroup);
 
   root.add(schoolBuilding);
   colliders.push({ minX: -20.5, maxX: 24.5, minZ: -29.8, maxZ: -17.0 });
@@ -525,8 +575,8 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
 
   zones.push({
     id: 'startup_booth',
-    label: 'Trung Tâm Khởi Nghiệp 8A3',
-    sublabel: 'Làm thêm & Xây dựng Startup',
+    label: 'Khu Trưng Bày 54 Dân Tộc & Lễ Hội Lô Lô',
+    sublabel: 'Khám phá 54 dân tộc · Trải nghiệm Lễ hội Rửa làng Lô Lô',
     x: 17.5,
     z: 2,
     radius: 3.9,

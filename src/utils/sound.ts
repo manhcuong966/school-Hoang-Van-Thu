@@ -103,6 +103,54 @@ class SoundEngine {
     osc.stop(now + duration + 0.02);
   }
 
+  public playBronzeDrum() {
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Deep fundamental drum strike + metallic overtone
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    bodyOsc.type = 'sine';
+    bodyOsc.frequency.setValueAtTime(145, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(62, now + 0.45);
+    bodyGain.gain.setValueAtTime(0.32, now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 0.68);
+
+    const rimOsc = ctx.createOscillator();
+    const rimGain = ctx.createGain();
+    rimOsc.type = 'triangle';
+    rimOsc.frequency.setValueAtTime(295, now);
+    rimOsc.frequency.exponentialRampToValueAtTime(185, now + 0.25);
+    rimGain.gain.setValueAtTime(0.12, now);
+    rimGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    rimOsc.connect(rimGain);
+    rimGain.connect(ctx.destination);
+    rimOsc.start(now);
+    rimOsc.stop(now + 0.38);
+  }
+
+  public playWaterBlessing() {
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [660, 880, 1174.66].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.045);
+      gain.gain.setValueAtTime(0.07, now + i * 0.045);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.045 + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.045);
+      osc.stop(now + i * 0.045 + 0.18);
+    });
+  }
+
   public playError() {
     const ctx = this.getCtx();
     if (!ctx) return;

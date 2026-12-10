@@ -133,8 +133,8 @@ const ROOM_META: Record<
     accent: 'text-sky-400',
   },
   literature: {
-    title: 'Phòng Ngữ Văn 8 · Trò Chơi Văn Học',
-    subtitle: 'Ca dao, tác phẩm văn học trung đại & hiện đại lớp 8',
+    title: 'Phòng Ngữ Văn 8 · Lễ Hội Rửa Làng (Lô Lô)',
+    subtitle: 'Câu hỏi đọc hiểu văn bản Lễ hội rửa làng của người Lô Lô',
     icon: <BookOpen className="w-5 h-5 text-amber-400" />,
     accent: 'text-amber-400',
   },
@@ -260,7 +260,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
   // ---------------- 2. LITERATURE STATE ----------------
   const litQuestions = useMemo(
-    () => [...LITERATURE_PUZZLES].sort(() => Math.random() - 0.5).slice(0, 4),
+    () => [...LITERATURE_PUZZLES].sort(() => Math.random() - 0.5).slice(0, 5),
     []
   );
   const [litStep, setLitStep] = useState(0);
@@ -481,7 +481,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
             {roomId === 'literature' && litQuestions[litStep] && (
               <div className="space-y-5">
                 <div className="flex items-center justify-between text-xs text-slate-400 font-mono-nums">
-                  <span className="text-amber-400 font-semibold">Ngữ Văn Lớp 8</span>
+                  <span className="text-amber-400 font-semibold">Ngữ Văn 8 · Lễ Hội Rửa Làng (Lô Lô)</span>
                   <span>
                     Câu {litStep + 1} / {litQuestions.length}
                   </span>
@@ -538,9 +538,9 @@ export const LessonModal: React.FC<LessonModalProps> = ({
                           setLitSelected(null);
                         } else {
                           finalizeLesson(
-                            litCorrect * 2,
+                            Math.round((litCorrect / litQuestions.length) * 8),
                             8,
-                            `Hoàn thành ${litCorrect}/${litQuestions.length} câu đố Ngữ Văn`
+                            `Hoàn thành ${litCorrect}/${litQuestions.length} câu hỏi Lễ hội rửa làng của người Lô Lô`
                           );
                         }
                       }}

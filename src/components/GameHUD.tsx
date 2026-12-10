@@ -31,6 +31,7 @@ import {
   Sparkles,
   Trophy,
   User,
+  Users,
   UtensilsCrossed,
   Volume2,
   VolumeX,
@@ -93,6 +94,7 @@ interface GameHUDProps {
   onOpenHub: (tab: HubTab) => void;
   onOpenVenue: (venue: VenueModalType) => void;
   onOpenMuseum: (tab: MuseumTabId) => void;
+  onOpenEthnicExhibition: () => void;
   onInteractZone: (zone: InteractiveZone) => void;
   onQuickTravel: (x: number, z: number, y?: number) => void;
 }
@@ -148,6 +150,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenHub,
   onOpenVenue,
   onOpenMuseum,
+  onOpenEthnicExhibition,
   onInteractZone,
   onQuickTravel,
 }) => {
@@ -640,6 +643,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   >
                     <Landmark className="w-3.5 h-3.5 text-amber-400" />
                     <span>Bảo Tàng LS</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onQuickTravel(17.5, 2, 0);
+                      onOpenEthnicExhibition();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-950/90 hover:bg-rose-900 border border-rose-500/50 text-rose-100 font-semibold text-xs transition-colors whitespace-nowrap"
+                  >
+                    <Users className="w-3.5 h-3.5 text-amber-400" />
+                    <span>54 Dân Tộc</span>
                   </button>
 
                   <button
