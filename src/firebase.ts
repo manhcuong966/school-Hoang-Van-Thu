@@ -33,6 +33,7 @@ import {
   MuseumSectionId,
   PlayerPresence,
   PlayerState,
+  StageAward,
   SubAdminJobType,
   SubAdminRole,
   TrafficPenalty,
@@ -198,7 +199,7 @@ export async function saveStudentProfile(
     equippedVehicle: state.equippedVehicle,
     equippedSupply: state.equippedSupply,
     ownedUniforms: state.ownedUniforms.slice(0, 10),
-    ownedOutfits: (state.ownedOutfits?.length ? state.ownedOutfits : ['school_uniform']).slice(0, 16),
+    ownedOutfits: (state.ownedOutfits?.length ? state.ownedOutfits : ['school_uniform']).slice(0, 24),
     ownedVehicles: state.ownedVehicles.slice(0, 10),
     ownedSupplies: state.ownedSupplies.slice(0, 10),
     ownedStartups: state.ownedStartups.slice(0, 10),
@@ -1025,3 +1026,95 @@ export async function softDeleteMuseumMemory(memoryId: string): Promise<void> {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+// =========================================================================
+// STAGE AWARDS & CEREMONY INVITATIONS (Super Admin Unlimited System Grants)
+// =========================================================================
+
+export async function createStageAward(
+  issuedByUid: string,
+  issuedByName: string,
+  input: {
+    targetUid: string;
+    targetName: string;
+    awardTitle: string;
+    message: string;
+    prizeMoney: number;
+    xpBonus: number;
+    inviteToStage: boolean;
+  }
+): Promise<void> {
+  const cleanTargetUid = input.targetUid.trim();
+  if (!isSafeFirestoreId(cleanTargetUid)) {
+    throw new Error('UID người nhận giải không hợp lệ.');
+  }
+  const id = makeDocId('award');
+  const path = `stageAwards/${id}`;
+  try {
+    await setDoc(doc(db, 'stageAwards', id), {
+      id,
+      targetUid: cleanTargetUid,
+      targetName: (input.targetName.trim() || 'Thành viên 8A3').slice(0, 60),
+      issuedByUid,
+      issuedByName: (issuedByName.trim() || 'Admin Chính').slice(0, 60),
+      awardTitle: (input.awardTitle.trim() || 'Giải Thưởng Danh Dự 8A3').slice(0, 100),
+      message: input.message.trim().slice(0, 240),
+      prizeMoney: Math.max(0, Math.min(50000000, Math.round(input.prizeMoney))),
+      xpBonus: Math.max(0, Math.min(5000, Math.round(input.xpBonus))),
+      inviteToStage: Boolean(input.inviteToStage),
+      status: 'pending',
+      published: true,
+      createdAtMs: Date.now(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeStageAwards(
+  onData: (awards: StageAward[]) => void,
+  onError: (err: Error) => void
+): () => void {
+  const path = 'stageAwards';
+  const q = query(collection(db, 'stageAwards'), where('published', '==', true), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as StageAward)
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (e) {
+        onError(e instanceof Error ? e : new Error(String(e)));
+      }
+    }
+  );
+}
+
+export async function claimStageAward(awardId: string): Promise<void> {
+  const path = `stageAwards/${awardId}`;
+  try {
+    await updateDoc(doc(db, 'stageAwards', awardId), {
+      status: 'claimed',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStageAward(awardId: string): Promise<void> {
+  const path = `stageAwards/${awardId}`;
+  try {
+    await deleteDoc(doc(db, 'stageAwards', awardId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

@@ -233,7 +233,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
               <p className="text-slate-400">Số dư hiện tại</p>
               <p className="font-mono-nums text-base font-bold text-amber-400 mt-1">
-                {formatVND(playerState.money)}
+                {roleType === 'super_admin' ? '∞ Vô Hạn (Admin)' : formatVND(playerState.money)}
               </p>
             </div>
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">

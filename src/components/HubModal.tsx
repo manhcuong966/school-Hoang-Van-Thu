@@ -50,6 +50,7 @@ interface HubModalProps {
   onBuyStartup: (id: StartupId) => void;
   onClaimDailyStreak: () => void;
   onClose: () => void;
+  isSuperAdmin?: boolean;
 }
 
 const TABS: Array<{ id: HubTab; label: string; icon: React.ReactNode }> = [
@@ -75,6 +76,7 @@ export const HubModal: React.FC<HubModalProps> = ({
   onBuyStartup,
   onClaimDailyStreak,
   onClose,
+  isSuperAdmin = false,
 }) => {
   const req = getRequiredUniformForDay(schoolClock.dayOfWeek);
   const alreadyClaimedToday = playerState.lastClaimedDateStr === schoolClock.dateStr;
@@ -92,7 +94,10 @@ export const HubModal: React.FC<HubModalProps> = ({
               Trung Tâm Học Sinh 8A3 · Trường THCS Hoàng Văn Thụ
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 font-mono-nums">
-              Số dư: <span className="text-amber-400 font-semibold">{formatVND(playerState.money)}</span>
+              Số dư:{' '}
+              <span className="text-amber-400 font-semibold">
+                {isSuperAdmin ? '∞ Vô Hạn (Admin)' : formatVND(playerState.money)}
+              </span>
               {' · '}
               Level {playerState.level}
               {' · '}
@@ -261,8 +266,8 @@ export const HubModal: React.FC<HubModalProps> = ({
                   {VEHICLES.map((v) => {
                     const owned = playerState.ownedVehicles.includes(v.id);
                     const equipped = playerState.equippedVehicle === v.id;
-                    const levelLocked = playerState.level < v.unlockLevel && !owned;
-                    const canAfford = playerState.money >= v.price;
+                    const levelLocked = !isSuperAdmin && playerState.level < v.unlockLevel && !owned;
+                    const canAfford = isSuperAdmin || playerState.money >= v.price;
 
                     return (
                       <div
@@ -322,7 +327,9 @@ export const HubModal: React.FC<HubModalProps> = ({
                               ? 'Chỉ dành cho 8A3'
                               : levelLocked
                                 ? `Cần Level ${v.unlockLevel}`
-                                : `Mua ${formatVND(v.price)}`}
+                                : isSuperAdmin
+                                  ? 'Nhận miễn phí (Admin ∞)'
+                                  : `Mua ${formatVND(v.price)}`}
                           </button>
                         )}
                       </div>
@@ -344,7 +351,7 @@ export const HubModal: React.FC<HubModalProps> = ({
                   {SUPPLIES.map((s) => {
                     const owned = playerState.ownedSupplies.includes(s.id);
                     const equipped = playerState.equippedSupply === s.id;
-                    const canAfford = playerState.money >= s.price;
+                    const canAfford = isSuperAdmin || playerState.money >= s.price;
 
                     return (
                       <div
@@ -391,7 +398,11 @@ export const HubModal: React.FC<HubModalProps> = ({
                                 : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
                             }`}
                           >
-                            {isVisitor ? 'Chỉ dành cho 8A3' : `Mua ${formatVND(s.price)}`}
+                            {isVisitor
+                              ? 'Chỉ dành cho 8A3'
+                              : isSuperAdmin
+                                ? 'Nhận miễn phí (Admin ∞)'
+                                : `Mua ${formatVND(s.price)}`}
                           </button>
                         )}
                       </div>
@@ -470,8 +481,8 @@ export const HubModal: React.FC<HubModalProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {STARTUPS.map((st) => {
                     const owned = playerState.ownedStartups.includes(st.id);
-                    const locked = playerState.level < st.unlockLevel && !owned;
-                    const canAfford = playerState.money >= st.cost;
+                    const locked = !isSuperAdmin && playerState.level < st.unlockLevel && !owned;
+                    const canAfford = isSuperAdmin || playerState.money >= st.cost;
 
                     return (
                       <div
@@ -512,7 +523,9 @@ export const HubModal: React.FC<HubModalProps> = ({
                               ? 'Chỉ dành cho 8A3'
                               : locked
                                 ? `Cần Level ${st.unlockLevel}`
-                                : `Đầu tư mở Startup (${formatVND(st.cost)})`}
+                                : isSuperAdmin
+                                  ? 'Mở Startup (Admin ∞)'
+                                  : `Đầu tư mở Startup (${formatVND(st.cost)})`}
                           </button>
                         )}
                       </div>

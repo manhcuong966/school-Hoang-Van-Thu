@@ -663,9 +663,13 @@ export function createStudentRig(
       currentOutfit === 'pastel_cardigan' ||
       currentOutfit === 'princess_dress' ||
       (currentGender === 'female' &&
-        (currentOutfit === 'school_uniform' || currentOutfit === 'korean_blazer'));
+        (currentOutfit === 'school_uniform' ||
+          currentOutfit === 'korean_blazer' ||
+          currentOutfit === 'ethnic_lolo' ||
+          currentOutfit === 'ethnic_hmong' ||
+          currentOutfit === 'ethnic_dao'));
     skirtMesh.visible = !insideCockpit && isFemaleOutfit;
-    if (currentOutfit === 'princess_dress') {
+    if (currentOutfit === 'princess_dress' || currentOutfit === 'ethnic_hmong' || currentOutfit === 'ethnic_lolo') {
       skirtMesh.scale.set(1.22, 1.35, 1.22);
       skirtMesh.position.y = 0.56;
     } else {
@@ -769,6 +773,25 @@ export function createStudentRig(
       cuffMat.color.setHex(0xfde047);
       skirtMat.color.setHex(0x0f766e);
       pantsMat.color.set(currentSkinTone);
+    } else if (outfitId === 'ethnic_lolo') {
+      sleeveMat.color.setHex(0xdc2626);
+      cuffMat.color.setHex(0xfacc15);
+      skirtMat.color.setHex(0x111827);
+      pantsMat.color.setHex(0x111827);
+    } else if (outfitId === 'ethnic_tay_nung') {
+      sleeveMat.color.setHex(0x1e3a8a);
+      cuffMat.color.setHex(0x93c5fd);
+      pantsMat.color.setHex(0x172554);
+    } else if (outfitId === 'ethnic_hmong') {
+      sleeveMat.color.setHex(0x1e293b);
+      cuffMat.color.setHex(0xbe123c);
+      skirtMat.color.setHex(0xbe123c);
+      pantsMat.color.setHex(0x1e293b);
+    } else if (outfitId === 'ethnic_dao') {
+      sleeveMat.color.setHex(0x0f172a);
+      cuffMat.color.setHex(0xef4444);
+      skirtMat.color.setHex(0x0f172a);
+      pantsMat.color.setHex(0x0f172a);
     } else {
       // formal_suit
       sleeveMat.color.setHex(0x0f172a);

@@ -809,7 +809,7 @@ export const MuseumModal: React.FC<MuseumModalProps> = ({
                       </h3>
                     </div>
                     <span className="font-mono-nums text-xs font-bold text-amber-400">
-                      Số dư: {formatVND(playerMoney)}
+                      Số dư: {isSuperAdmin ? '∞ Vô Hạn (Admin)' : formatVND(playerMoney)}
                     </span>
                   </div>
 
@@ -887,7 +887,7 @@ export const MuseumModal: React.FC<MuseumModalProps> = ({
 
                     <button
                       type="button"
-                      disabled={clawDropping || (hasFullAccess && playerMoney < 5000)}
+                      disabled={clawDropping || (hasFullAccess && !isSuperAdmin && playerMoney < 5000)}
                       onClick={() => {
                         if (clawDropping) return;
                         setClawDropping(true);

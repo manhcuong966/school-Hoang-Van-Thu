@@ -10,6 +10,7 @@ import {
   Flame,
   RotateCcw,
   Search,
+  Shirt,
   Sparkles,
   Trees,
   Users,
@@ -17,12 +18,14 @@ import {
 } from 'lucide-react';
 import {
   ETHNIC_54_GROUPS,
+  ETHNIC_COSTUMES_SHOWCASE,
   EthnicGroupInfo,
   LOLO_DOSSIER_SECTIONS,
 } from '../data/ethnic54Data';
+import { OutfitId } from '../types/game';
 import { soundEngine } from '../utils/sound';
 
-export type EthnicExhibitionTab = 'groups' | 'lolo_dossier' | 'experience';
+export type EthnicExhibitionTab = 'groups' | 'costumes' | 'lolo_dossier' | 'experience';
 
 interface EthnicExhibitionModalProps {
   isOpen: boolean;
@@ -30,6 +33,8 @@ interface EthnicExhibitionModalProps {
   hasFullAccess: boolean;
   alreadyRewardedToday: boolean;
   onCompleteFestivalReward: () => void;
+  equippedOutfit: OutfitId;
+  onEquipEthnicOutfit: (outfitId: OutfitId) => void;
 }
 
 type FamilyFilter =
@@ -77,6 +82,8 @@ export const EthnicExhibitionModal: React.FC<EthnicExhibitionModalProps> = ({
   hasFullAccess,
   alreadyRewardedToday,
   onCompleteFestivalReward,
+  equippedOutfit,
+  onEquipEthnicOutfit,
 }) => {
   const [activeTab, setActiveTab] = useState<EthnicExhibitionTab>('groups');
   const [searchQuery, setSearchQuery] = useState('');
@@ -248,6 +255,19 @@ export const EthnicExhibitionModal: React.FC<EthnicExhibitionModalProps> = ({
           >
             <Users className="w-3.5 h-3.5" />
             <span>54 Dân Tộc Việt Nam</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('costumes')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeTab === 'costumes'
+                ? 'bg-sky-500 text-slate-950'
+                : 'bg-slate-800/80 hover:bg-slate-800 text-slate-300'
+            }`}
+          >
+            <Shirt className="w-3.5 h-3.5" />
+            <span>Trang Phục Dân Tộc</span>
           </button>
 
           <button
@@ -429,25 +449,196 @@ export const EthnicExhibitionModal: React.FC<EthnicExhibitionModalProps> = ({
                     </p>
                   )}
 
-                  {selectedGroup.featured && (
-                    <div className="pt-1 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('lolo_dossier')}
-                        className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
-                      >
-                        Xem bài giới thiệu Lô Lô
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('experience')}
-                        className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold"
-                      >
-                        Trải nghiệm Lễ hội
-                      </button>
-                    </div>
-                  )}
+                  <div className="pt-1 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('costumes')}
+                      className="w-full py-2 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Shirt className="w-3.5 h-3.5" />
+                      <span>Xem Trang Phục Dân Tộc</span>
+                    </button>
+                    {selectedGroup.featured && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('lolo_dossier')}
+                          className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                        >
+                          Xem bài giới thiệu Lô Lô
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('experience')}
+                          className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold"
+                        >
+                          Trải nghiệm Lễ hội
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 1B: ETHNIC COSTUMES SHOWCASE & 3D TRY-ON */}
+          {activeTab === 'costumes' && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-sky-950/90 via-slate-950 to-indigo-950/80 border border-sky-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+                    Sắc Màu Thổ Cẩm · Di Sản Thủ Công Truyền Thống
+                  </p>
+                  <h3 className="font-display text-lg font-bold text-white">
+                    Bộ Sưu Tập Trang Phục Các Dân Tộc Việt Nam
+                  </h3>
+                  <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
+                    Từ kỹ thuật nhuộm chàm xứ Lạng của người Tày - Nùng, vẽ sáp ong trên vải lanh của người H’Mông đến nghệ thuật ghép vải đa sắc của người Lô Lô. Học sinh 8A3 có thể mặc thử miễn phí trực tiếp lên nhân vật 3D.
+                  </p>
+                </div>
+                {!hasFullAccess && (
+                  <p className="text-xs text-amber-300 font-medium shrink-0 max-w-xs">
+                    Đăng nhập tên học sinh lớp 8A3 để mặc trang phục dân tộc lên nhân vật 3D.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {ETHNIC_COSTUMES_SHOWCASE.map((item) => {
+                  const [primary, secondary, accent] = item.palette;
+                  const isEquipped = item.outfitId ? equippedOutfit === item.outfitId : false;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-4 rounded-2xl bg-slate-950 border flex flex-col justify-between space-y-3 ${
+                        isEquipped ? 'border-emerald-400' : 'border-slate-800'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        {/* Stylized geometric ethnic costume & textile motif preview */}
+                        <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-900/90 p-2.5">
+                          <svg
+                            viewBox="0 0 240 100"
+                            className="w-full h-24"
+                            aria-label={`Minh họa trang phục ${item.ethnicName}`}
+                          >
+                            <rect x="0" y="0" width="240" height="100" rx="8" fill="#020617" />
+                            {/* Left textile pattern band */}
+                            {Array.from({ length: 5 }).map((_, idx) => {
+                              const y = idx * 20;
+                              return (
+                                <g key={idx}>
+                                  <polygon
+                                    points={`8,${y + 2} 28,${y + 10} 8,${y + 18}`}
+                                    fill={idx % 2 === 0 ? secondary : accent}
+                                    opacity={0.9}
+                                  />
+                                  <polygon
+                                    points={`232,${y + 2} 212,${y + 10} 232,${y + 18}`}
+                                    fill={idx % 2 === 0 ? accent : secondary}
+                                    opacity={0.9}
+                                  />
+                                </g>
+                              );
+                            })}
+
+                            {/* Traditional tunic silhouette */}
+                            <path
+                              d="M 88 22 L 106 16 L 120 24 L 134 16 L 152 22 L 170 42 L 158 52 L 148 42 L 154 88 L 86 88 L 92 42 L 82 52 L 70 42 Z"
+                              fill={primary}
+                              stroke={secondary}
+                              strokeWidth="2.5"
+                            />
+                            {/* Diagonal / chest trim */}
+                            <line
+                              x1="106"
+                              y1="17"
+                              x2="132"
+                              y2="46"
+                              stroke={accent}
+                              strokeWidth="3"
+                            />
+                            <line
+                              x1="92"
+                              y1="56"
+                              x2="148"
+                              y2="56"
+                              stroke={secondary}
+                              strokeWidth="4"
+                            />
+                            {/* Silver button / coin ornaments */}
+                            <circle cx="112" cy="30" r="2.6" fill="#f8fafc" />
+                            <circle cx="120" cy="35" r="2.6" fill="#f8fafc" />
+                            <circle cx="128" cy="40" r="2.6" fill="#f8fafc" />
+                            {/* Lower embroidered hem */}
+                            <rect x="87" y="76" width="66" height="11" fill={secondary} opacity="0.9" />
+                            <polygon points="98,87 106,77 114,87" fill={accent} />
+                            <polygon points="114,87 122,77 130,87" fill={accent} />
+                            <polygon points="130,87 138,77 146,87" fill={accent} />
+                          </svg>
+                        </div>
+
+                        <div className="space-y-1">
+                          <p className="text-[11px] font-semibold text-sky-400">{item.ethnicName}</p>
+                          <h4 className="font-display text-base font-bold text-white">
+                            {item.costumeName}
+                          </h4>
+                          <p className="text-[11px] text-slate-400">{item.region}</p>
+                        </div>
+
+                        <div className="space-y-2 text-xs">
+                          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-0.5">
+                            <p className="text-[11px] font-semibold text-amber-300">
+                              Hoa văn &amp; Chất liệu
+                            </p>
+                            <p className="text-slate-300 leading-relaxed">{item.motifs}</p>
+                          </div>
+                          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-0.5">
+                            <p className="text-[11px] font-semibold text-emerald-300">
+                              Ý nghĩa văn hóa
+                            </p>
+                            <p className="text-slate-300 leading-relaxed">{item.culturalMeaning}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-1">
+                        {item.outfitId ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playCoin();
+                              onEquipEthnicOutfit(item.outfitId!);
+                            }}
+                            className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                              isEquipped
+                                ? 'bg-emerald-500/20 border border-emerald-400 text-emerald-300'
+                                : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                            }`}
+                          >
+                            {isEquipped ? (
+                              <>
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>Đang mặc trên nhân vật 3D</span>
+                              </>
+                            ) : (
+                              <>
+                                <Shirt className="w-4 h-4" />
+                                <span>Mặc lên nhân vật 3D (Miễn phí)</span>
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <div className="w-full py-2 px-3 rounded-xl bg-slate-900 border border-slate-800 text-center text-[11px] text-slate-400">
+                            Hiện vật trưng bày văn hóa tại triển lãm
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

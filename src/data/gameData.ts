@@ -318,6 +318,42 @@ export const OUTFITS: OutfitDef[] = [
     previewPrimary: '#0d9488',
     previewSecondary: '#fde047',
   },
+  {
+    id: 'ethnic_lolo',
+    name: 'Trang Phục Lễ Hội Lô Lô Hoa',
+    description: 'Trang phục ghép hàng trăm mảnh vải tam giác đa sắc đỏ - vàng - xanh rực rỡ đặc trưng dân tộc Lô Lô.',
+    price: 0,
+    genderTag: 'unisex',
+    previewPrimary: '#b91c1c',
+    previewSecondary: '#facc15',
+  },
+  {
+    id: 'ethnic_tay_nung',
+    name: 'Áo Chàm Tày - Nùng Xứ Lạng',
+    description: 'Áo nhuộm chàm xanh thẫm truyền thống với hàng khuy bạc và dải thắt lưng dệt tay quê hương Lạng Sơn.',
+    price: 0,
+    genderTag: 'unisex',
+    previewPrimary: '#1e3a8a',
+    previewSecondary: '#93c5fd',
+  },
+  {
+    id: 'ethnic_hmong',
+    name: 'Trang Phục Thổ Cẩm H’Mông',
+    description: 'Áo lanh thêu hoa văn thổ cẩm sáp ong, vòng cổ bạc và váy xòe rực rỡ vùng cao phía Bắc.',
+    price: 0,
+    genderTag: 'unisex',
+    previewPrimary: '#be123c',
+    previewSecondary: '#38bdf8',
+  },
+  {
+    id: 'ethnic_dao',
+    name: 'Trang Phục Dao Đỏ Vùng Cao',
+    description: 'Áo chàm đen viền bông đỏ rực, tua rua hạt cườm bạc nổi bật của đồng bào Dao Đỏ.',
+    price: 0,
+    genderTag: 'unisex',
+    previewPrimary: '#0f172a',
+    previewSecondary: '#ef4444',
+  },
 ];
 
 export const VENDING_DRINKS: VendingDrinkDef[] = [

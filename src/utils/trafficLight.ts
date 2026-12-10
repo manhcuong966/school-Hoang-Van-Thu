@@ -6,10 +6,10 @@ export interface TrafficLightStatus {
   secondsRemaining: number;
 }
 
-const GREEN_MS = 10000;
+const GREEN_MS = 30000;
 const YELLOW_MS = 3000;
-const RED_MS = 11000;
-const CYCLE_MS = GREEN_MS + YELLOW_MS + RED_MS; // 24s synchronized across all players
+const RED_MS = 15000;
+const CYCLE_MS = GREEN_MS + YELLOW_MS + RED_MS; // 48s synchronized across all players
 
 export function getTrafficLightState(nowMs: number = Date.now()): TrafficLightStatus {
   const pos = ((nowMs % CYCLE_MS) + CYCLE_MS) % CYCLE_MS;

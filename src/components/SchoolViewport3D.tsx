@@ -28,6 +28,7 @@ export interface TeleportTarget {
   x: number;
   z: number;
   y?: number;
+  rotY?: number;
 }
 
 interface SchoolViewport3DProps {
@@ -35,6 +36,7 @@ interface SchoolViewport3DProps {
   dayOfWeek: DayOfWeek;
   periodOfDay: PeriodOfDay;
   activeGrabMission: ActiveGrabMission | null;
+  stageCeremonyActive?: boolean;
   remotePlayers: PlayerPresence[];
   museumArtworks: Map<string, MuseumArtwork>;
   museumMemories: MuseumMemory[];
@@ -42,6 +44,7 @@ interface SchoolViewport3DProps {
   wheelieInputRef: React.MutableRefObject<boolean>;
   recklessInputRef: React.MutableRefObject<boolean>;
   teleportTargetRef: React.MutableRefObject<TeleportTarget | null>;
+  movementPaused?: boolean;
   onNearestZoneChange: (zone: InteractiveZone | null) => void;
   onInteractZone: (zone: InteractiveZone) => void;
   onPositionUpdate: (x: number, z: number, rotY: number, effectiveVehicle: VehicleId) => void;
@@ -119,6 +122,7 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   dayOfWeek,
   periodOfDay,
   activeGrabMission,
+  stageCeremonyActive = false,
   remotePlayers,
   museumArtworks,
   museumMemories,
@@ -126,6 +130,7 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   wheelieInputRef,
   recklessInputRef,
   teleportTargetRef,
+  movementPaused = false,
   onNearestZoneChange,
   onInteractZone,
   onPositionUpdate,
@@ -173,6 +178,16 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   const onStuntStateChangeRef = useRef(onStuntStateChange);
   onStuntStateChangeRef.current = onStuntStateChange;
 
+  const movementPausedRef = useRef(movementPaused);
+  movementPausedRef.current = movementPaused;
+  const clearInputsRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (movementPaused) {
+      clearInputsRef.current();
+    }
+  }, [movementPaused]);
+
   const rigRef = useRef<StudentRig | null>(null);
   const playerYRef = useRef(0);
   const effectiveVehicleRef = useRef<VehicleId>(playerState.equippedVehicle);
@@ -195,6 +210,13 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
     gemMat: THREE.MeshStandardMaterial;
     gem: THREE.Mesh;
   } | null>(null);
+  const stageBeaconRef = useRef<{
+    group: THREE.Group;
+    ring: THREE.Mesh;
+    trophyGem: THREE.Mesh;
+  } | null>(null);
+  const stageCeremonyActiveRef = useRef(stageCeremonyActive);
+  stageCeremonyActiveRef.current = stageCeremonyActive;
   const nearestZoneRef = useRef<InteractiveZone | null>(null);
   const envRefs = useRef<{
     scene: THREE.Scene;
@@ -682,6 +704,13 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   }, [activeGrabMission]);
 
   useEffect(() => {
+    const sb = stageBeaconRef.current;
+    if (sb) {
+      sb.group.visible = stageCeremonyActive;
+    }
+  }, [stageCeremonyActive]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -846,6 +875,47 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
       gem: beaconGem,
     };
 
+    // Celebratory Golden Spotlight on Stage when Admin hosts an Award Ceremony
+    const stageCeremonyGroup = new THREE.Group();
+    stageCeremonyGroup.position.set(-20.2, 0.85, 2.0);
+    const stageBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    const stageBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.75, 2.3, 9.5, 24, 1, true),
+      stageBeamMat
+    );
+    stageBeam.position.y = 4.75;
+    const stageRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      side: THREE.DoubleSide,
+    });
+    const stageRing = new THREE.Mesh(new THREE.RingGeometry(1.85, 2.35, 32), stageRingMat);
+    stageRing.rotation.x = -Math.PI / 2;
+    stageRing.position.y = 0.03;
+    const trophyGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xeab308,
+        emissiveIntensity: 0.9,
+        metalness: 0.5,
+        roughness: 0.2,
+      })
+    );
+    trophyGem.position.y = 3.8;
+    stageCeremonyGroup.add(stageBeam, stageRing, trophyGem);
+    stageCeremonyGroup.visible = stageCeremonyActiveRef.current;
+    scene.add(stageCeremonyGroup);
+    stageBeaconRef.current = {
+      group: stageCeremonyGroup,
+      ring: stageRing,
+      trophyGem,
+    };
+
     // Build Main Player Rig outside school gate
     const initial = stateRef.current;
     const playerRig = createStudentRig(
@@ -907,15 +977,44 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
     let lastPtrX = 0;
     let lastPtrY = 0;
 
+    const clearAllInputs = () => {
+      for (const code of Object.keys(keys)) {
+        keys[code] = false;
+      }
+      moveInputRef.current.x = 0;
+      moveInputRef.current.y = 0;
+      wheelieInputRef.current = false;
+      recklessInputRef.current = false;
+      isDragging = false;
+    };
+    clearInputsRef.current = clearAllInputs;
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (movementPausedRef.current) {
+        clearAllInputs();
+        return;
+      }
       keys[e.code] = true;
-      if (e.code === 'KeyE' && nearestZoneRef.current) {
+      if (e.code === 'KeyE' && !e.repeat && nearestZoneRef.current) {
+        clearAllInputs();
         onInteractRef.current(nearestZoneRef.current);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       keys[e.code] = false;
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) clearAllInputs();
     };
     const onPointerDown = (e: PointerEvent) => {
       isDragging = true;
@@ -940,6 +1039,10 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearAllInputs);
+    window.addEventListener('contextmenu', clearAllInputs);
+    window.addEventListener('pointercancel', clearAllInputs);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const dom = renderer.domElement;
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
@@ -1033,6 +1136,9 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         const ty = teleportTargetRef.current.y ?? 0;
         playerYRef.current = ty;
         playerRig.root.position.set(teleportTargetRef.current.x, ty, teleportTargetRef.current.z);
+        if (typeof teleportTargetRef.current.rotY === 'number') {
+          playerRig.root.rotation.y = teleportTargetRef.current.rotY;
+        }
         teleportTargetRef.current = null;
         teleported = true;
       }
@@ -1055,12 +1161,18 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
       const isRecklessNow =
         canPreStunt && Boolean(keys['ShiftLeft'] || keys['ShiftRight'] || recklessInputRef.current);
 
+      if (movementPausedRef.current) {
+        clearAllInputs();
+      }
+
       let inX = moveInputRef.current.x;
       let inY = moveInputRef.current.y;
-      if (keys['KeyW'] || keys['ArrowUp']) inY -= 1;
-      if (keys['KeyS'] || keys['ArrowDown']) inY += 1;
-      if (keys['KeyA'] || keys['ArrowLeft']) inX -= 1;
-      if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
+      if (!movementPausedRef.current) {
+        if (keys['KeyW'] || keys['ArrowUp']) inY -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) inY += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) inX -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
+      }
 
       const mag = Math.hypot(inX, inY);
       const isMoving = mag > 0.05;
@@ -1130,15 +1242,23 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         onHelmetViolationRef.current();
       }
 
-      // Compute 2-Story Museum floor / ramp elevation (shifted +12m East)
+      // Compute 2-Story Museum & Award Stage floor / ramp elevation
       if (!effectiveDef.canFly) {
         const inMuseumFootprint = pxNow >= 46.0 && pxNow <= 68.0 && pzNow >= -18.0 && pzNow <= 14.0;
         const inStairwell = pxNow >= 61.0 && pxNow <= 67.6 && pzNow >= -12.5 && pzNow <= 2.5;
+        const onStageStairs = pxNow >= -18.1 && pxNow <= -16.6 && pzNow >= -1.2 && pzNow <= 5.2;
+        const onStageDeck = pxNow >= -23.4 && pxNow <= -17.9 && pzNow >= -7.1 && pzNow <= 11.1;
+
         if (inStairwell) {
           const frac = THREE.MathUtils.clamp((2.0 - pzNow) / 14.0, 0, 1);
           playerYRef.current = frac * 5.2;
         } else if (inMuseumFootprint && playerYRef.current >= 2.8) {
           playerYRef.current = 5.2;
+        } else if (onStageStairs) {
+          const frac = THREE.MathUtils.clamp((-16.6 - pxNow) / 1.4, 0, 1);
+          playerYRef.current = frac * 0.82;
+        } else if (onStageDeck && playerYRef.current >= 0.35) {
+          playerYRef.current = 0.82;
         } else {
           playerYRef.current = 0;
         }
@@ -1211,6 +1331,12 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         beaconGem.position.y = 2.6 + Math.sin(elapsed * 4) * 0.3;
       }
 
+      if (stageCeremonyGroup.visible) {
+        trophyGem.rotation.y = elapsed * 2.4;
+        trophyGem.position.y = 3.8 + Math.sin(elapsed * 3.2) * 0.25;
+        stageRing.rotation.z = elapsed * 0.8;
+      }
+
       // Smoothly interpolate & animate real multiplayer players
       remoteMapRef.current.forEach((entry, uid) => {
         const dx = entry.targetX - entry.rig.root.position.x;
@@ -1219,6 +1345,11 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         const lerpF = 1 - Math.exp(-9.0 * dt);
         entry.rig.root.position.x += dx * lerpF;
         entry.rig.root.position.z += dz * lerpF;
+        const rx = entry.rig.root.position.x;
+        const rz = entry.rig.root.position.z;
+        const targetRemoteY =
+          rx >= -23.4 && rx <= -17.9 && rz >= -7.1 && rz <= 11.1 ? 0.82 : 0;
+        entry.rig.root.position.y += (targetRemoteY - entry.rig.root.position.y) * lerpF;
         let rDiff = entry.targetRotY - entry.rig.root.rotation.y;
         while (rDiff > Math.PI) rDiff -= Math.PI * 2;
         while (rDiff < -Math.PI) rDiff += Math.PI * 2;
@@ -1374,11 +1505,17 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         mat.map?.dispose();
       });
       museumMeshesRef.current = null;
+      stageBeaconRef.current = null;
       remoteMapRef.current.forEach((entry) => entry.tag.dispose());
       remoteMapRef.current.clear();
       sceneRef.current = null;
+      clearInputsRef.current = () => {};
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearAllInputs);
+      window.removeEventListener('contextmenu', clearAllInputs);
+      window.removeEventListener('pointercancel', clearAllInputs);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

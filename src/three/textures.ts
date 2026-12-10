@@ -597,6 +597,133 @@ export function createOutfitTorsoTexture(outfitId: OutfitId, maxAniso: number): 
       ctx.arc(x, 275, 10, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (outfitId === 'ethnic_lolo') {
+    // Trang phục Lô Lô Hoa ghép vải tam giác đa sắc
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, 512, 512);
+    const patchColors = ['#dc2626', '#facc15', '#10b981', '#2563eb', '#f97316'];
+    // Patchwork collar & shoulder yoke
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = patchColors[i % patchColors.length];
+      ctx.beginPath();
+      ctx.moveTo(i * 64, 0);
+      ctx.lineTo(i * 64 + 32, 90);
+      ctx.lineTo((i + 1) * 64, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Center patchwork diamond panel
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = patchColors[(r + c) % patchColors.length];
+        const cx = 176 + c * 40 + 20;
+        const cy = 140 + r * 44 + 22;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 18);
+        ctx.lineTo(cx + 18, cy);
+        ctx.lineTo(cx, cy + 18);
+        ctx.lineTo(cx - 18, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // Silver coin pendants & crimson waist sash
+    ctx.fillStyle = '#e2e8f0';
+    for (let x = 160; x <= 352; x += 48) {
+      ctx.beginPath();
+      ctx.arc(x, 112, 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 380, 512, 52);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(0, 398, 512, 10);
+  } else if (outfitId === 'ethnic_tay_nung') {
+    // Áo chàm Tày - Nùng Xứ Lạng
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(0, 0, 512, 512);
+    // Diagonal traditional lapel + sky trim
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(190, 0);
+    ctx.lineTo(310, 120);
+    ctx.lineTo(310, 512);
+    ctx.stroke();
+    // Silver frog buttons
+    ctx.fillStyle = '#f8fafc';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(310, 145 + i * 48, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Handwoven geometric waist sash
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 368, 512, 48);
+    ctx.fillStyle = '#60a5fa';
+    for (let x = 20; x < 500; x += 36) {
+      ctx.fillRect(x, 384, 18, 16);
+    }
+  } else if (outfitId === 'ethnic_hmong') {
+    // Trang phục Thổ Cẩm H'Mông
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, 512, 512);
+    // Crimson/turquoise embroidered chest bands
+    ctx.fillStyle = '#be123c';
+    ctx.fillRect(0, 115, 512, 76);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(0, 195, 512, 26);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(0, 224, 512, 14);
+    // Silver torque neck ring
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(256, 20, 96, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+    // Embroidered apron strip
+    ctx.fillStyle = '#be123c';
+    ctx.fillRect(190, 250, 132, 262);
+    ctx.fillStyle = '#fef08a';
+    for (let y = 285; y < 490; y += 45) {
+      ctx.fillRect(216, y, 80, 12);
+    }
+  } else if (outfitId === 'ethnic_dao') {
+    // Trang phục Dao Đỏ vùng cao
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 512, 512);
+    // Bright crimson lapels & red wool pom accents
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(155, 0);
+    ctx.lineTo(256, 280);
+    ctx.lineTo(222, 280);
+    ctx.lineTo(120, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(357, 0);
+    ctx.lineTo(256, 280);
+    ctx.lineTo(290, 280);
+    ctx.lineTo(392, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Red wool pom-poms along neckline
+    ctx.fillStyle = '#ef4444';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.arc(176 + i * 32, 92 + (i < 3 ? i * 32 : (5 - i) * 32), 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Silver beads & cross-stitch belt
+    ctx.fillStyle = '#f8fafc';
+    for (let x = 40; x < 480; x += 44) {
+      ctx.beginPath();
+      ctx.arc(x, 385, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 405, 512, 46);
   } else {
     // formal_suit
     ctx.fillStyle = '#0f172a';

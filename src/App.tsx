@@ -28,10 +28,13 @@ import {
 } from './data/gameData';
 import {
   auth,
+  claimStageAward,
   createAssignment,
   createMuseumMemory,
+  createStageAward,
   deleteAssignment,
   deleteMuseumArtwork,
+  deleteStageAward,
   issueTrafficPenalty,
   loadStudentProfile,
   markPenaltyPaid,
@@ -56,6 +59,7 @@ import {
   subscribeMyPenalties,
   subscribeMySubAdminRole,
   subscribeOnlinePresence,
+  subscribeStageAwards,
   subscribeWeeklyLeaderboard,
   updateAssignmentStatus,
   upsertMuseumArtwork,
@@ -81,6 +85,7 @@ import {
   PlayerState,
   PlushiePrizeDef,
   RoleType,
+  StageAward,
   StartupId,
   SubAdminJobType,
   SubAdminRole,
@@ -272,6 +277,8 @@ function MainApp() {
   const [assignments, setAssignments] = useState<AdminAssignment[]>([]);
   const [museumArtworks, setMuseumArtworks] = useState<Map<string, MuseumArtwork>>(new Map());
   const [museumMemories, setMuseumMemories] = useState<MuseumMemory[]>([]);
+  const [stageAwards, setStageAwards] = useState<StageAward[]>([]);
+  const [pendingStageInvite, setPendingStageInvite] = useState<StageAward | null>(null);
   const [museumModal, setMuseumModal] = useState<{ open: boolean; tab: MuseumTabId }>({
     open: false,
     tab: 'floor1',
@@ -297,6 +304,8 @@ function MainApp() {
   const redLightViolationAtRef = useRef(0);
   const helmetViolationAtRef = useRef(0);
   const processedPenaltyIdsRef = useRef<Set<string>>(new Set());
+  const processedAwardIdsRef = useRef<Set<string>>(new Set());
+  const dismissedAwardIdsRef = useRef<Set<string>>(new Set());
   const lastSeenChatIdRef = useRef<string | null>(null);
 
   const isSuperAdmin = Boolean(
@@ -368,6 +377,10 @@ function MainApp() {
         setAssignments([]);
         setMuseumArtworks(new Map());
         setMuseumMemories([]);
+        setStageAwards([]);
+        setPendingStageInvite(null);
+        processedAwardIdsRef.current.clear();
+        dismissedAwardIdsRef.current.clear();
         setMuseumModal({ open: false, tab: 'floor1' });
         return;
       }
@@ -530,6 +543,45 @@ function MainApp() {
       subscribeMuseumMemories(
         (list) => setMuseumMemories(list),
         (err) => console.error('Museum memories error:', err)
+      )
+    );
+
+    unsubs.push(
+      subscribeStageAwards(
+        (list) => {
+          setStageAwards(list);
+          list.forEach((award) => {
+            if (award.targetUid !== user.uid) return;
+            if (award.status === 'claimed') {
+              processedAwardIdsRef.current.add(award.id);
+              setPendingStageInvite((cur) => (cur?.id === award.id ? null : cur));
+              return;
+            }
+            if (award.status === 'pending' && !processedAwardIdsRef.current.has(award.id)) {
+              if (!award.inviteToStage) {
+                processedAwardIdsRef.current.add(award.id);
+                setPlayerState((prev) => {
+                  const prog = applyXpGain(prev, award.xpBonus);
+                  return {
+                    ...prev,
+                    money: Math.min(1_000_000_000, prev.money + award.prizeMoney),
+                    xp: prog.xp,
+                    level: prog.level,
+                    weeklyScore: prev.weeklyScore + award.xpBonus,
+                  };
+                });
+                claimStageAward(award.id).catch(() => {});
+                soundEngine.playLevelUp();
+                showToast(
+                  `${award.issuedByName} trao giải "${award.awardTitle}": +${formatVND(award.prizeMoney)}${award.xpBonus > 0 ? ` & +${award.xpBonus} XP` : ''}!`
+                );
+              } else if (!dismissedAwardIdsRef.current.has(award.id)) {
+                setPendingStageInvite((cur) => cur || award);
+              }
+            }
+          });
+        },
+        (err) => console.error('Stage awards error:', err)
       )
     );
 
@@ -959,12 +1011,12 @@ function MainApp() {
         showToast(`Đã mặc: ${def.name}`);
         return { ...prev, equippedOutfit: id };
       }
-      if (prev.money < def.price) return prev;
+      if (!isSuperAdmin && prev.money < def.price) return prev;
       soundEngine.playGoodDeed();
       showToast(`Mua thành công ${def.name}!`);
       return {
         ...prev,
-        money: prev.money - def.price,
+        money: isSuperAdmin ? prev.money : prev.money - def.price,
         ownedOutfits: [...prev.ownedOutfits, id],
         equippedOutfit: id,
       };
@@ -974,13 +1026,13 @@ function MainApp() {
   const handleBuyVendingDrink = (drink: VendingDrinkDef) => {
     if (!requireActivityAccess()) return;
     setPlayerState((prev) => {
-      if (!hasFullAccessRef.current || prev.money < drink.price) return prev;
+      if (!hasFullAccessRef.current || (!isSuperAdmin && prev.money < drink.price)) return prev;
       const prog = applyXpGain(prev, drink.xpReward);
       soundEngine.playGoodDeed();
       showToast(`Uống ${drink.name}: +${drink.energyRestore}% Năng lượng & +${drink.xpReward} XP!`);
       return {
         ...prev,
-        money: prev.money - drink.price,
+        money: isSuperAdmin ? prev.money : prev.money - drink.price,
         energy: Math.min(100, prev.energy + drink.energyRestore),
         xp: prog.xp,
         level: prog.level,
@@ -1010,12 +1062,12 @@ function MainApp() {
         showToast(`Đang sử dụng: ${def.name}`);
         return { ...prev, equippedVehicle: id };
       }
-      if (prev.level < def.unlockLevel || prev.money < def.price) return prev;
+      if (!isSuperAdmin && (prev.level < def.unlockLevel || prev.money < def.price)) return prev;
       soundEngine.playGoodDeed();
       showToast(`Mua thành công ${def.name}! Hãy ra sân trường trải nghiệm.`);
       return {
         ...prev,
-        money: prev.money - def.price,
+        money: isSuperAdmin ? prev.money : prev.money - def.price,
         ownedVehicles: [...prev.ownedVehicles, id],
         equippedVehicle: id,
       };
@@ -1032,12 +1084,12 @@ function MainApp() {
         showToast(`Đã trang bị: ${def.name}`);
         return { ...prev, equippedSupply: id };
       }
-      if (prev.money < def.price) return prev;
+      if (!isSuperAdmin && prev.money < def.price) return prev;
       soundEngine.playCoin();
       showToast(`Nâng cấp ${def.name} (×${def.bonusMultiplier} thưởng tiết học)!`);
       return {
         ...prev,
-        money: prev.money - def.price,
+        money: isSuperAdmin ? prev.money : prev.money - def.price,
         ownedSupplies: [...prev.ownedSupplies, id],
         equippedSupply: id,
       };
@@ -1073,8 +1125,7 @@ function MainApp() {
       if (
         !hasFullAccessRef.current ||
         prev.ownedStartups.includes(id) ||
-        prev.money < st.cost ||
-        prev.level < st.unlockLevel
+        (!isSuperAdmin && (prev.money < st.cost || prev.level < st.unlockLevel))
       ) {
         return prev;
       }
@@ -1082,7 +1133,7 @@ function MainApp() {
       showToast(`Khởi nghiệp thành công: ${st.name}! (+${formatVND(st.dailyIncome)}/ngày)`);
       return {
         ...prev,
-        money: prev.money - st.cost,
+        money: isSuperAdmin ? prev.money : prev.money - st.cost,
         ownedStartups: [...prev.ownedStartups, id],
         weeklyScore: prev.weeklyScore + 120,
       };
@@ -1134,13 +1185,13 @@ function MainApp() {
   const handleBuyFood = (item: FoodItemDef) => {
     if (!requireActivityAccess()) return;
     setPlayerState((prev) => {
-      if (!hasFullAccessRef.current || prev.money < item.price) return prev;
+      if (!hasFullAccessRef.current || (!isSuperAdmin && prev.money < item.price)) return prev;
       const prog = applyXpGain(prev, item.xpReward);
       soundEngine.playGoodDeed();
       showToast(`Thưởng thức ${item.name}! Năng lượng hồi +${item.energyRestore}%`);
       return {
         ...prev,
-        money: prev.money - item.price,
+        money: isSuperAdmin ? prev.money : prev.money - item.price,
         energy: Math.min(100, prev.energy + item.energyRestore),
         studyBuffLessons: prev.studyBuffLessons + item.buffLessons,
         xp: prog.xp,
@@ -1168,21 +1219,25 @@ function MainApp() {
     });
   };
 
-  const handleWinNetGame = useCallback((prizeMoney: number, xpGain: number, fee: number) => {
-    setPlayerState((prev) => {
-      if (!hasFullAccessRef.current) return prev;
-      const prog = applyXpGain(prev, xpGain);
-      if (prog.leveledUp) soundEngine.playLevelUp();
-      return {
-        ...prev,
-        money: Math.max(0, prev.money - fee + prizeMoney),
-        energy: Math.max(0, prev.energy - 15),
-        xp: prog.xp,
-        level: prog.level,
-        weeklyScore: prev.weeklyScore + xpGain,
-      };
-    });
-  }, []);
+  const handleWinNetGame = useCallback(
+    (prizeMoney: number, xpGain: number, fee: number) => {
+      setPlayerState((prev) => {
+        if (!hasFullAccessRef.current) return prev;
+        const prog = applyXpGain(prev, xpGain);
+        if (prog.leveledUp) soundEngine.playLevelUp();
+        const feeToPay = isSuperAdmin ? 0 : fee;
+        return {
+          ...prev,
+          money: Math.max(0, prev.money - feeToPay + prizeMoney),
+          energy: Math.max(0, prev.energy - 15),
+          xp: prog.xp,
+          level: prog.level,
+          weeklyScore: prev.weeklyScore + xpGain,
+        };
+      });
+    },
+    [isSuperAdmin]
+  );
 
   const handleParkPlay = (energyGain: number, xpGain: number, label: string) => {
     if (!requireActivityAccess()) return;
@@ -1203,12 +1258,16 @@ function MainApp() {
 
   const handleTakeGrabRide = (dest: GrabDestination) => {
     if (!requireActivityAccess()) return;
+    if (!isSuperAdmin && playerState.money < dest.rideFee) {
+      showToast('Bạn chưa đủ tiền đặt chuyến Grab này.');
+      return;
+    }
     setPlayerState((prev) => {
-      if (!hasFullAccessRef.current || prev.money < dest.rideFee) return prev;
+      if (!hasFullAccessRef.current || (!isSuperAdmin && prev.money < dest.rideFee)) return prev;
       soundEngine.playCoin();
       return {
         ...prev,
-        money: prev.money - dest.rideFee,
+        money: isSuperAdmin ? prev.money : prev.money - dest.rideFee,
       };
     });
     teleportTargetRef.current = { x: dest.x, z: dest.z };
@@ -1301,7 +1360,8 @@ function MainApp() {
       return;
     }
     setPlayerState((prev) => {
-      if (prev.money < cost) return prev;
+      if (!isSuperAdmin && prev.money < cost) return prev;
+      const costToPay = isSuperAdmin ? 0 : cost;
       if (prize) {
         const prog = applyXpGain(prev, prize.rewardXp);
         if (prog.leveledUp) soundEngine.playLevelUp();
@@ -1311,7 +1371,7 @@ function MainApp() {
         );
         return {
           ...prev,
-          money: prev.money - cost + prize.rewardMoney,
+          money: prev.money - costToPay + prize.rewardMoney,
           xp: prog.xp,
           level: prog.level,
           weeklyScore: prev.weeklyScore + prize.rewardXp,
@@ -1320,7 +1380,7 @@ function MainApp() {
         const prog = applyXpGain(prev, 5);
         return {
           ...prev,
-          money: prev.money - cost,
+          money: prev.money - costToPay,
           xp: prog.xp,
           level: prog.level,
         };
@@ -1492,6 +1552,69 @@ function MainApp() {
     showToast('Đã xóa công việc.');
   };
 
+  const handleCreateStageAward = async (input: {
+    targetUid: string;
+    targetName: string;
+    awardTitle: string;
+    message: string;
+    prizeMoney: number;
+    xpBonus: number;
+    inviteToStage: boolean;
+  }) => {
+    if (!user || !isSuperAdmin) return;
+    await createStageAward(user.uid, playerState.look.name, input);
+    soundEngine.playGoodDeed();
+    showToast(
+      input.inviteToStage
+        ? `Đã gửi lời mời lên Sân Khấu & giải thưởng ${formatVND(input.prizeMoney)} cho ${input.targetName}!`
+        : `Đã tăng ${formatVND(input.prizeMoney)} (quỹ hệ thống riêng) cho ${input.targetName}!`
+    );
+  };
+
+  const handleDeleteStageAward = async (awardId: string) => {
+    if (!isSuperAdmin) return;
+    await deleteStageAward(awardId);
+    showToast('Đã xóa thông báo trao giải.');
+  };
+
+  const handleAcceptStageInvite = async (award: StageAward) => {
+    processedAwardIdsRef.current.add(award.id);
+    setPendingStageInvite(null);
+    teleportTargetRef.current = { x: -20.2, z: 2.0, y: 0.82, rotY: Math.PI / 2 };
+    setPlayerState((prev) => {
+      const prog = applyXpGain(prev, award.xpBonus);
+      return {
+        ...prev,
+        money: Math.min(1_000_000_000, prev.money + award.prizeMoney),
+        xp: prog.xp,
+        level: prog.level,
+        weeklyScore: prev.weeklyScore + award.xpBonus,
+      };
+    });
+    soundEngine.playLevelUp();
+    showToast(
+      `Chào mừng bạn lên Sân Khấu nhận giải "${award.awardTitle}"! +${formatVND(award.prizeMoney)}${award.xpBonus > 0 ? ` & +${award.xpBonus} XP` : ''}`
+    );
+    await claimStageAward(award.id).catch(() => {});
+  };
+
+  const handleDismissStageInvite = () => {
+    if (pendingStageInvite) {
+      dismissedAwardIdsRef.current.add(pendingStageInvite.id);
+    }
+    setPendingStageInvite(null);
+  };
+
+  const handleTeleportAdminToStage = () => {
+    teleportTargetRef.current = { x: -20.4, z: -0.8, y: 0.82, rotY: Math.PI / 2 };
+    showToast('Đã lên Sân Khấu Trao Giải! Hãy chủ trì lễ vinh danh.');
+  };
+
+  const handleWatchStageCeremony = () => {
+    teleportTargetRef.current = { x: -13.5, z: 2.0, y: 0, rotY: -Math.PI / 2 };
+    showToast('Đã tới khán đài trước Sân Khấu Trao Giải!');
+  };
+
   const canModerateChat = isSuperAdmin || Boolean(mySubAdminRole?.canModerateChat);
   const canMuteMic = isSuperAdmin || Boolean(mySubAdminRole?.canMuteMic);
   const canOpenAdminPanel =
@@ -1500,6 +1623,30 @@ function MainApp() {
     (a) => a.assigneeUid === user?.uid && a.status !== 'completed'
   ).length;
 
+  const nowMs = Date.now();
+  const activeStageCeremony =
+    stageAwards.find(
+      (a) =>
+        (a.inviteToStage && a.status === 'pending') ||
+        nowMs - (a.createdAtMs || 0) < 90000
+    ) || null;
+  const stageCeremonyActive = Boolean(activeStageCeremony);
+
+  const isAnyOverlayOpen = Boolean(
+    !authChecked ||
+      profileLoading ||
+      !user ||
+      activeSubjectRoom ||
+      hubTab ||
+      activeVenue ||
+      museumModal.open ||
+      ethnicModalOpen ||
+      showScanner ||
+      showProfile ||
+      adminOpen ||
+      shopServiceMode
+  );
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950">
       <SchoolViewport3D
@@ -1507,6 +1654,7 @@ function MainApp() {
         dayOfWeek={schoolClock.dayOfWeek}
         periodOfDay={schoolClock.periodOfDay}
         activeGrabMission={activeGrabMission}
+        stageCeremonyActive={stageCeremonyActive}
         remotePlayers={remotePlayers}
         museumArtworks={museumArtworks}
         museumMemories={museumMemories}
@@ -1514,6 +1662,7 @@ function MainApp() {
         wheelieInputRef={wheelieInputRef}
         recklessInputRef={recklessInputRef}
         teleportTargetRef={teleportTargetRef}
+        movementPaused={isAnyOverlayOpen}
         onNearestZoneChange={setNearestZone}
         onInteractZone={handleInteractZone}
         onPositionUpdate={handlePositionUpdate}
@@ -1628,6 +1777,11 @@ function MainApp() {
             onOpenEthnicExhibition={() => setEthnicModalOpen(true)}
             onInteractZone={handleInteractZone}
             onQuickTravel={handleQuickTravel}
+            pendingStageInvite={pendingStageInvite}
+            activeStageCeremony={activeStageCeremony}
+            onAcceptStageInvite={handleAcceptStageInvite}
+            onDismissStageInvite={handleDismissStageInvite}
+            onWatchStageCeremony={handleWatchStageCeremony}
           />
 
           <SocialChatDrawer
@@ -1665,6 +1819,10 @@ function MainApp() {
             onDeleteAssignment={handleDeleteAssignment}
             onTeleportToCrosswalk={() => handleQuickTravel(0, 31)}
             onCopyUid={handleCopyUid}
+            stageAwards={stageAwards}
+            onCreateStageAward={handleCreateStageAward}
+            onDeleteStageAward={handleDeleteStageAward}
+            onTeleportToStage={handleTeleportAdminToStage}
           />
 
           <ProfileModal
@@ -1688,6 +1846,7 @@ function MainApp() {
             mode={shopServiceMode}
             playerState={playerState}
             hasFullAccess={hasFullAccess}
+            isSuperAdmin={isSuperAdmin}
             onBuyOrEquipOutfit={handleBuyOrEquipOutfit}
             onBuyVendingDrink={handleBuyVendingDrink}
             onClose={() => setShopServiceMode(null)}
@@ -1722,6 +1881,7 @@ function MainApp() {
               venue={activeVenue}
               playerState={playerState}
               activeGrabMission={activeGrabMission}
+              isSuperAdmin={isSuperAdmin}
               onBuyFood={handleBuyFood}
               onWorkJollibee={handleWorkJollibee}
               onWinNetGame={handleWinNetGame}
@@ -1741,6 +1901,7 @@ function MainApp() {
               leaderboardEntries={leaderboardEntries}
               leaderboardLoading={leaderboardLoading}
               leaderboardError={leaderboardError}
+              isSuperAdmin={isSuperAdmin}
               onChangeTab={setHubTab}
               onSelectUniform={handleSelectUniform}
               onBuyOrEquipVehicle={handleBuyOrEquipVehicle}
@@ -1777,7 +1938,9 @@ function MainApp() {
             isOpen={ethnicModalOpen}
             onClose={() => setEthnicModalOpen(false)}
             hasFullAccess={hasFullAccess}
+            equippedOutfit={playerState.equippedOutfit}
             alreadyRewardedToday={playerState.completedDeedIdsToday.includes('lolo_festival_today')}
+            onEquipEthnicOutfit={handleBuyOrEquipOutfit}
             onCompleteFestivalReward={handleCompleteLoloFestivalReward}
           />
         </>

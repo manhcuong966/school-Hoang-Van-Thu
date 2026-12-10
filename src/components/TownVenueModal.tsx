@@ -39,6 +39,7 @@ interface TownVenueModalProps {
   onAcceptGrabMission: (mission: ActiveGrabMission) => void;
   onCancelGrabMission: () => void;
   onClose: () => void;
+  isSuperAdmin?: boolean;
 }
 
 export const TownVenueModal: React.FC<TownVenueModalProps> = ({
@@ -53,6 +54,7 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
   onAcceptGrabMission,
   onCancelGrabMission,
   onClose,
+  isSuperAdmin = false,
 }) => {
   // Cyber Net Mini-game State
   const [netPlaying, setNetPlaying] = useState(false);
@@ -90,7 +92,7 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
   }, [netPlaying, netTimeLeft, netHits, netResult, onWinNetGame]);
 
   const startNetGame = () => {
-    if (playerState.money < 5000 || playerState.energy < 15) return;
+    if ((!isSuperAdmin && playerState.money < 5000) || playerState.energy < 15) return;
     setNetResult(null);
     setNetHits(0);
     setNetTimeLeft(8);
@@ -126,7 +128,10 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
                 {venue === 'grab' && 'Trạm GrabBike & GrabCar 8A3'}
               </h2>
               <p className="text-xs text-slate-400 font-mono-nums">
-                Số dư: <span className="text-amber-400 font-semibold">{formatVND(playerState.money)}</span>
+                Số dư:{' '}
+                <span className="text-amber-400 font-semibold">
+                  {isSuperAdmin ? '∞ Vô Hạn (Admin)' : formatVND(playerState.money)}
+                </span>
                 {' · '}
                 Năng lượng: <span className="text-emerald-400 font-semibold">{playerState.energy}%</span>
               </p>
@@ -171,7 +176,7 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {FOOD_MENU.map((item) => {
-                  const canAfford = playerState.money >= item.price;
+                  const canAfford = isSuperAdmin || playerState.money >= item.price;
                   return (
                     <div
                       key={item.id}
@@ -203,7 +208,7 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
                             : 'bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed'
                         }`}
                       >
-                        Đặt món ({formatVND(item.price)})
+                        {isSuperAdmin ? 'Đặt món (Admin ∞)' : `Đặt món (${formatVND(item.price)})`}
                       </button>
                     </div>
                   );
@@ -297,14 +302,14 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
                   <button
                     type="button"
                     onClick={startNetGame}
-                    disabled={playerState.money < 5000 || playerState.energy < 15}
+                    disabled={(!isSuperAdmin && playerState.money < 5000) || playerState.energy < 15}
                     className={`px-4 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 transition-colors ${
-                      playerState.money < 5000 || playerState.energy < 15
+                      (!isSuperAdmin && playerState.money < 5000) || playerState.energy < 15
                         ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
                         : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
                     }`}
                   >
-                    Bắt đầu trận đấu (5.000đ)
+                    {isSuperAdmin ? 'Bắt đầu trận đấu (Admin ∞)' : 'Bắt đầu trận đấu (5.000đ)'}
                   </button>
                 )}
               </div>
@@ -423,7 +428,7 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
               {grabMode === 'ride' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {GRAB_DESTINATIONS.map((dest) => {
-                    const canAfford = playerState.money >= dest.rideFee;
+                    const canAfford = isSuperAdmin || playerState.money >= dest.rideFee;
                     return (
                       <div
                         key={dest.id}
@@ -435,7 +440,7 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
                             <span className="truncate">{dest.label}</span>
                           </div>
                           <p className="text-xs font-mono-nums text-slate-400 mt-1">
-                            Cước Grab: {formatVND(dest.rideFee)}
+                            Cước Grab: {isSuperAdmin ? 'Miễn phí (Admin ∞)' : formatVND(dest.rideFee)}
                           </p>
                         </div>
                         <button
@@ -448,7 +453,7 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
                               : 'bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed'
                           }`}
                         >
-                          Gọi xe
+                          {isSuperAdmin ? 'Gọi xe (Admin ∞)' : 'Gọi xe'}
                         </button>
                       </div>
                     );

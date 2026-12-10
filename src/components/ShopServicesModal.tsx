@@ -9,6 +9,7 @@ interface ShopServicesModalProps {
   mode: ShopServiceMode;
   playerState: PlayerState;
   hasFullAccess: boolean;
+  isSuperAdmin?: boolean;
   onBuyOrEquipOutfit: (id: OutfitId) => void;
   onBuyVendingDrink: (drink: VendingDrinkDef) => void;
   onClose: () => void;
@@ -18,6 +19,7 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
   mode,
   playerState,
   hasFullAccess,
+  isSuperAdmin = false,
   onBuyOrEquipOutfit,
   onBuyVendingDrink,
   onClose,
@@ -51,7 +53,10 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
             </div>
             <div>
               <p className="text-xs font-medium text-slate-400 font-mono-nums">
-                Số dư của bạn: <span className="text-amber-400 font-bold">{formatVND(playerState.money)}</span>
+                Số dư của bạn:{' '}
+                <span className="text-amber-400 font-bold">
+                  {isSuperAdmin ? '∞ Vô Hạn (Admin)' : formatVND(playerState.money)}
+                </span>
                 {' · '}Năng lượng: <span className="text-cyan-300 font-bold">{playerState.energy}%</span>
               </p>
               <h2 className="font-display text-lg font-bold text-white">
@@ -112,7 +117,7 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
                 {filteredOutfits.map((item) => {
                   const owned = playerState.ownedOutfits.includes(item.id);
                   const equipped = playerState.equippedOutfit === item.id;
-                  const canAfford = playerState.money >= item.price;
+                  const canAfford = isSuperAdmin || playerState.money >= item.price;
                   const tagText =
                     item.genderTag === 'female'
                       ? 'Dành cho Nữ'
@@ -186,7 +191,11 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
                               : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
                           }`}
                         >
-                          {!hasFullAccess ? 'Chỉ dành cho 8A3' : `Mua ${formatVND(item.price)}`}
+                          {!hasFullAccess
+                            ? 'Chỉ dành cho 8A3'
+                            : isSuperAdmin
+                              ? 'Nhận miễn phí (Admin ∞)'
+                              : `Mua ${formatVND(item.price)}`}
                         </button>
                       )}
                     </div>
@@ -199,7 +208,7 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
           {mode === 'vending_machine' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {VENDING_DRINKS.map((drink) => {
-                const canAfford = playerState.money >= drink.price;
+                const canAfford = isSuperAdmin || playerState.money >= drink.price;
                 return (
                   <div
                     key={drink.id}
@@ -235,7 +244,7 @@ export const ShopServicesModal: React.FC<ShopServicesModalProps> = ({
                           : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
                       }`}
                     >
-                      Mua {formatVND(drink.price)}
+                      {isSuperAdmin ? 'Lấy (Admin ∞)' : `Mua ${formatVND(drink.price)}`}
                     </button>
                   </div>
                 );

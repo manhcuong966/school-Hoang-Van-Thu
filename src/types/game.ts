@@ -16,7 +16,11 @@ export type OutfitId =
   | 'ao_dai_vn'
   | 'ao_dai_white'
   | 'princess_dress'
-  | 'formal_suit';
+  | 'formal_suit'
+  | 'ethnic_lolo'
+  | 'ethnic_tay_nung'
+  | 'ethnic_hmong'
+  | 'ethnic_dao';
 
 export type VehicleId = 'walk' | 'bike' | 'scooter' | 'motorbike' | 'car' | 'plane';
 
@@ -294,6 +298,22 @@ export interface AdminAssignment {
   jobCategory: 'teacher' | 'police' | 'discipline' | 'event' | 'other';
   rewardMoney: number;
   status: 'pending' | 'in_progress' | 'completed';
+}
+
+export interface StageAward {
+  id: string;
+  targetUid: string;
+  targetName: string;
+  issuedByUid: string;
+  issuedByName: string;
+  awardTitle: string;
+  message: string;
+  prizeMoney: number;
+  xpBonus: number;
+  inviteToStage: boolean;
+  status: 'pending' | 'claimed';
+  published: boolean;
+  createdAtMs: number;
 }
 
 export type MuseumSectionId = 'chi_lang' | 'tam_thanh' | 'mac_dynasty' | 'hoang_van_thu';

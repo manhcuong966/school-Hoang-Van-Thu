@@ -13,7 +13,7 @@
         "hasGlasses": { "type": "boolean" },
         "skinTone": { "type": "string", "maxLength": 20 },
         "equippedUniform": { "type": "string", "enum": ["white_246", "green_35", "vip_8a3"] },
-        "equippedOutfit": { "type": "string", "enum": ["school_uniform", "street_hoodie", "bomber_ls", "sport_track", "korean_blazer", "pleated_skirt", "denim_jacket", "pastel_cardigan", "ao_dai_vn", "ao_dai_white", "princess_dress", "formal_suit"] },
+        "equippedOutfit": { "type": "string", "enum": ["school_uniform", "street_hoodie", "bomber_ls", "sport_track", "korean_blazer", "pleated_skirt", "denim_jacket", "pastel_cardigan", "ao_dai_vn", "ao_dai_white", "princess_dress", "formal_suit", "ethnic_lolo", "ethnic_tay_nung", "ethnic_hmong", "ethnic_dao"] },
         "equippedVehicle": { "type": "string", "enum": ["walk", "bike", "scooter", "motorbike", "car", "plane"] },
         "equippedSupply": { "type": "string", "enum": ["basic_books", "casio_kit", "ergonomic_bag", "ipad_pro", "ar_workstation"] },
         "isDelinquent": { "type": "boolean" },
@@ -121,7 +121,7 @@
         "hasGlasses": { "type": "boolean" },
         "skinTone": { "type": "string", "maxLength": 20 },
         "equippedUniform": { "type": "string", "enum": ["white_246", "green_35", "vip_8a3"] },
-        "equippedOutfit": { "type": "string", "enum": ["school_uniform", "street_hoodie", "bomber_ls", "sport_track", "korean_blazer", "pleated_skirt", "denim_jacket", "pastel_cardigan", "ao_dai_vn", "ao_dai_white", "princess_dress", "formal_suit"] },
+        "equippedOutfit": { "type": "string", "enum": ["school_uniform", "street_hoodie", "bomber_ls", "sport_track", "korean_blazer", "pleated_skirt", "denim_jacket", "pastel_cardigan", "ao_dai_vn", "ao_dai_white", "princess_dress", "formal_suit", "ethnic_lolo", "ethnic_tay_nung", "ethnic_hmong", "ethnic_dao"] },
         "equippedVehicle": { "type": "string", "enum": ["walk", "bike", "scooter", "motorbike", "car", "plane"] },
         "isDelinquent": { "type": "boolean" },
         "wearingHelmet": { "type": "boolean" },
@@ -247,6 +247,29 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "authorUid", "authorName", "authorRoleLabel", "message", "photoDataUrl", "signatureDataUrl", "cardColor", "deleted", "createdAtMs", "createdAt"]
+    },
+    "StageAward": {
+      "title": "StageAward",
+      "description": "Stage ceremony invitations and separate system prize money grants issued by the Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "issuedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "issuedByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "awardTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 240 },
+        "prizeMoney": { "type": "number" },
+        "xpBonus": { "type": "number" },
+        "inviteToStage": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "claimed"] },
+        "published": { "type": "boolean" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetUid", "targetName", "issuedByUid", "issuedByName", "awardTitle", "message", "prizeMoney", "xpBonus", "inviteToStage", "status", "published", "createdAtMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -293,6 +316,10 @@
     "/museumMemories/{memoryId}": {
       "schema": { "$ref": "#/entities/MuseumMemory" },
       "description": "Lang Son Museum Floor 2 player memory photos & signatures."
+    },
+    "/stageAwards/{awardId}": {
+      "schema": { "$ref": "#/entities/StageAward" },
+      "description": "Stage ceremony invitations and separate system prize money grants issued by Super Admin."
     }
   }
 }

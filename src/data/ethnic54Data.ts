@@ -1,3 +1,5 @@
+import { OutfitId } from '../types/game';
+
 export interface EthnicGroupInfo {
   order: number;
   name: string;
@@ -510,3 +512,83 @@ export const LOLO_DOSSIER_SECTIONS: LoloCultureSection[] = [
     ],
   },
 ];
+
+export interface EthnicCostumeShowcase {
+  id: string;
+  ethnicName: string;
+  costumeName: string;
+  region: string;
+  palette: [string, string, string];
+  motifs: string;
+  culturalMeaning: string;
+  outfitId?: OutfitId;
+}
+
+export const ETHNIC_COSTUMES_SHOWCASE: EthnicCostumeShowcase[] = [
+  {
+    id: 'lolo',
+    ethnicName: 'Dân tộc Lô Lô (Hoa & Đen)',
+    costumeName: 'Áo Ghép Vải Thổ Cẩm & Váy Lô Lô',
+    region: 'Hà Giang (Đồng Văn, Mèo Vạc) · Cao Bằng',
+    palette: ['#111827', '#dc2626', '#facc15'],
+    motifs: 'Ghép hàng trăm mảnh vải tam giác, hình vuông đa sắc đỏ - vàng - xanh - lam cùng đồng bạc cổ.',
+    culturalMeaning:
+      'Biểu trưng cho sự khéo léo, ký ức nguồn cội và sắc màu rực rỡ trong Lễ hội Rửa làng (Lô Chư Hô).',
+    outfitId: 'ethnic_lolo',
+  },
+  {
+    id: 'tay_nung',
+    ethnicName: 'Dân tộc Tày - Nùng (Xứ Lạng)',
+    costumeName: 'Áo Chàm Cổ Đứng & Dải Lưng Dệt Tay',
+    region: 'Lạng Sơn · Cao Bằng · Bắc Kạn',
+    palette: ['#1e3a8a', '#3b82f6', '#f8fafc'],
+    motifs: 'Vải bông nhuộm chàm xanh thẫm bền màu, hàng khuy vải hoặc cúc bạc gài chéo bên nách.',
+    culturalMeaning:
+      'Gắn bó với các làn điệu hát Then, hát Sli - Lượn và lễ hội Lồng Tồng đặc trưng của tỉnh Lạng Sơn.',
+    outfitId: 'ethnic_tay_nung',
+  },
+  {
+    id: 'hmong',
+    ethnicName: 'Dân tộc H’Mông',
+    costumeName: 'Váy Xòe Lanh Sáp Ong & Vòng Cổ Bạc',
+    region: 'Hà Giang · Lào Cai · Yên Bái · Lạng Sơn',
+    palette: ['#be123c', '#1e293b', '#38bdf8'],
+    motifs: 'Vẽ hoa văn bằng sáp ong trên vải lanh, thêu chỉ màu rực rỡ và phối tạp dề trước váy.',
+    culturalMeaning:
+      'Thể hiện tinh thần phóng khoáng vùng núi cao, rực rỡ nhất vào dịp lễ hội Gầu Tào đầu xuân.',
+    outfitId: 'ethnic_hmong',
+  },
+  {
+    id: 'dao',
+    ethnicName: 'Dân tộc Dao Đỏ',
+    costumeName: 'Áo Chàm Đính Bông Đỏ & Hạt Cườm Bạc',
+    region: 'Lào Cai · Tuyên Quang · Quảng Ninh · Lạng Sơn',
+    palette: ['#0f172a', '#ef4444', '#e2e8f0'],
+    motifs: 'Nẹp cổ áo đính chùm len bông đỏ tươi, thêu chữ thập hình cây thông, mặt trời và chim muông.',
+    culturalMeaning:
+      'Màu đỏ tượng trưng cho ngọn lửa thiêng, nguồn sống ấm no và niềm tự hào trong Lễ Cấp sắc.',
+    outfitId: 'ethnic_dao',
+  },
+  {
+    id: 'kinh',
+    ethnicName: 'Dân tộc Kinh (Việt)',
+    costumeName: 'Áo Dài Truyền Thống Việt Nam',
+    region: 'Khắp 63 tỉnh thành Việt Nam',
+    palette: ['#be185d', '#fbcfe8', '#facc15'],
+    motifs: 'Cổ cao thanh lịch, hai tà áo xẻ thướt tha cùng họa tiết hoa sen hoặc gấm truyền thống.',
+    culturalMeaning:
+      'Di sản văn hóa biểu tượng cho vẻ đẹp dịu dàng, trang trọng của người Việt qua bao thế hệ.',
+    outfitId: 'ao_dai_vn',
+  },
+  {
+    id: 'thai',
+    ethnicName: 'Dân tộc Thái',
+    costumeName: 'Áo Cóm Hàng Cúc Bướm & Khăn Piêu',
+    region: 'Sơn La · Điện Biên · Lai Châu · Hòa Bình',
+    palette: ['#0f766e', '#f43f5e', '#fde047'],
+    motifs: 'Áo ngắn ôm vừa vặn với hàng cúc bạc hình bướm (mắc pém), váy đen thêu gấu và khăn Piêu đội đầu.',
+    culturalMeaning:
+      'Tôn vinh nét duyên dáng trong điệu múa Xòe Thái — Di sản văn hóa phi vật thể đại diện nhân loại.',
+  },
+];
+

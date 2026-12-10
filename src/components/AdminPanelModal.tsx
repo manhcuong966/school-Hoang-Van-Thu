@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Award,
   CheckCircle2,
   ClipboardList,
   Copy,
@@ -11,6 +12,7 @@ import {
   Plus,
   Shield,
   ShieldAlert,
+  Sparkles,
   Trash2,
   UserPlus,
   Users,
@@ -21,12 +23,13 @@ import {
   AdminAssignment,
   ModerationState,
   PlayerPresence,
+  StageAward,
   SubAdminJobType,
   SubAdminRole,
 } from '../types/game';
 import { TrafficLightStatus } from '../utils/trafficLight';
 
-type AdminTabId = 'mic_chat' | 'police' | 'subadmins' | 'tasks';
+type AdminTabId = 'mic_chat' | 'police' | 'subadmins' | 'tasks' | 'stage_awards';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -82,6 +85,18 @@ interface AdminPanelModalProps {
   onDeleteAssignment: (assignmentId: string) => Promise<void>;
   onTeleportToCrosswalk: () => void;
   onCopyUid: (uid: string) => void;
+  stageAwards: StageAward[];
+  onCreateStageAward: (input: {
+    targetUid: string;
+    targetName: string;
+    awardTitle: string;
+    message: string;
+    prizeMoney: number;
+    xpBonus: number;
+    inviteToStage: boolean;
+  }) => Promise<void>;
+  onDeleteStageAward: (awardId: string) => Promise<void>;
+  onTeleportToStage: () => void;
 }
 
 const JOB_TYPE_DEFAULTS: Record<
@@ -145,6 +160,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onDeleteAssignment,
   onTeleportToCrosswalk,
   onCopyUid,
+  stageAwards,
+  onCreateStageAward,
+  onDeleteStageAward,
+  onTeleportToStage,
 }) => {
   const canMicOrChat =
     isSuperAdmin || Boolean(mySubAdminRole?.canMuteMic) || Boolean(mySubAdminRole?.canModerateChat);
@@ -154,6 +173,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   const availableTabs = useMemo(() => {
     const list: Array<{ id: AdminTabId; label: string }> = [];
+    if (isSuperAdmin) list.push({ id: 'stage_awards', label: 'Trao Giải Sân Khấu' });
     if (canMicOrChat) list.push({ id: 'mic_chat', label: 'Mic & Chat' });
     if (canFine) list.push({ id: 'police', label: 'Cảnh Sát Đèn Đỏ' });
     if (isSuperAdmin) list.push({ id: 'subadmins', label: 'Quản Lý Phụ' });
@@ -193,6 +213,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDesc, setTaskDesc] = useState('');
   const [taskReward, setTaskReward] = useState(20000);
+
+  // Stage Award & Separate Prize Grant Form State
+  const [awardTargetUid, setAwardTargetUid] = useState('');
+  const [awardTargetName, setAwardTargetName] = useState('');
+  const [awardTitle, setAwardTitle] = useState('Học Sinh Tiêu Biểu Lớp 8A3');
+  const [awardMessage, setAwardMessage] = useState(
+    'Chúc mừng bạn đã đạt thành tích xuất sắc! Xin mời bước lên Sân Khấu nhận giải thưởng!'
+  );
+  const [awardPrizeMoney, setAwardPrizeMoney] = useState(500000);
+  const [awardXpBonus, setAwardXpBonus] = useState(150);
 
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -273,6 +303,38 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setTaskDesc('');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Không thể tạo công việc.');
+    } finally {
+      setBusyMsg(null);
+    }
+  };
+
+  const handleSubmitStageAward = async (inviteToStage: boolean) => {
+    setFormError(null);
+    const cleanUid = awardTargetUid.trim();
+    if (!cleanUid) {
+      setFormError('Vui lòng chọn người nhận giải đang online hoặc nhập mã UID.');
+      return;
+    }
+    if (!awardTitle.trim()) {
+      setFormError('Vui lòng nhập tên giải thưởng.');
+      return;
+    }
+    const safeMoney = Math.max(0, Math.min(50000000, Math.round(Number(awardPrizeMoney) || 0)));
+    const safeXp = Math.max(0, Math.min(5000, Math.round(Number(awardXpBonus) || 0)));
+
+    setBusyMsg(inviteToStage ? 'Đang gửi lời mời lên sân khấu...' : 'Đang trao tiền thưởng riêng...');
+    try {
+      await onCreateStageAward({
+        targetUid: cleanUid,
+        targetName: awardTargetName.trim() || 'Thành viên 8A3',
+        awardTitle: awardTitle.trim(),
+        message: awardMessage.trim(),
+        prizeMoney: safeMoney,
+        xpBonus: safeXp,
+        inviteToStage,
+      });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Không thể gửi giải thưởng.');
     } finally {
       setBusyMsg(null);
     }
@@ -371,6 +433,258 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-600/60 text-xs text-rose-200 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
               <span>{formError}</span>
+            </div>
+          )}
+
+          {/* TAB 0: STAGE AWARDS & UNLIMITED SYSTEM GRANTS */}
+          {effectiveTab === 'stage_awards' && isSuperAdmin && (
+            <div className="space-y-5">
+              <div className="p-4 rounded-xl bg-amber-950/35 border border-amber-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-amber-300">
+                    <Award className="w-5 h-5 shrink-0" />
+                    <span className="font-display font-bold text-sm">
+                      Quỹ Trao Giải Riêng Hệ Thống: ∞ Vô Hạn (Không trừ tiền Admin)
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Tiền thưởng và XP trao cho người nhận được cấp từ quỹ riêng của hệ thống (tối đa 50.000.000đ/lần). Bạn có thể mời người được trao giải bước lên Sân Khấu 3D hoặc tăng tiền riêng trực tiếp.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTeleportToStage();
+                    onClose();
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  <span>Lên Sân Khấu Chủ Trì</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3.5">
+                <h3 className="font-display font-bold text-sm text-white flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <span>Lập Quyết Định Trao Giải & Tăng Tiền Thưởng Riêng</span>
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <select
+                    value={awardTargetUid}
+                    onChange={(e) => {
+                      const uid = e.target.value;
+                      setAwardTargetUid(uid);
+                      const found = onlinePlayers.find((p) => p.uid === uid);
+                      if (found) setAwardTargetName(found.studentName);
+                    }}
+                    className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                  >
+                    <option value="">-- Chọn người chơi đang Online --</option>
+                    {onlinePlayers.map((p) => (
+                      <option key={p.uid} value={p.uid}>
+                        {p.studentName} ({p.roleLabel})
+                        {p.uid === myUid ? ' [Bạn]' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={awardTargetUid}
+                    onChange={(e) => setAwardTargetUid(e.target.value)}
+                    placeholder="Mã UID người nhận giải"
+                    className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono-nums text-white"
+                  />
+                  <input
+                    type="text"
+                    value={awardTargetName}
+                    onChange={(e) => setAwardTargetName(e.target.value)}
+                    placeholder="Tên người nhận hiển thị"
+                    className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={awardTitle}
+                    onChange={(e) => setAwardTitle(e.target.value)}
+                    placeholder="Tên danh hiệu / giải thưởng..."
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      'Học Sinh Tiêu Biểu Lớp 8A3',
+                      'Quán Quân Thi Đua Hoàng Văn Thụ',
+                      'Gương Người Tốt Việc Tốt',
+                      'Đại Sứ Văn Hóa 54 Dân Tộc',
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAwardTitle(preset)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-300"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold text-slate-400 block">
+                      Tiền thưởng riêng từ Quỹ Hệ Thống (0 – 50.000.000đ)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50000000}
+                      step={10000}
+                      value={awardPrizeMoney}
+                      onChange={(e) => setAwardPrizeMoney(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono-nums text-amber-300 font-bold"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {[50000, 100000, 500000, 1000000, 5000000, 10000000].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setAwardPrizeMoney(amt)}
+                          className={`px-2 py-1 rounded-md text-[11px] font-mono-nums font-semibold border transition-colors ${
+                            awardPrizeMoney === amt
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                          }`}
+                        >
+                          +{amt >= 1000000 ? `${amt / 1000000}tr` : `${amt / 1000}k`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold text-slate-400 block">
+                      Điểm Kinh Nghiệm (XP) tặng kèm (0 – 5.000 XP)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={5000}
+                      step={50}
+                      value={awardXpBonus}
+                      onChange={(e) => setAwardXpBonus(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono-nums text-lime-300 font-bold"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {[0, 50, 150, 500, 1000].map((xp) => (
+                        <button
+                          key={xp}
+                          type="button"
+                          onClick={() => setAwardXpBonus(xp)}
+                          className={`px-2 py-1 rounded-md text-[11px] font-mono-nums font-semibold border transition-colors ${
+                            awardXpBonus === xp
+                              ? 'bg-lime-400 text-slate-950 border-lime-300'
+                              : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                          }`}
+                        >
+                          +{xp} XP
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <textarea
+                  value={awardMessage}
+                  onChange={(e) => setAwardMessage(e.target.value)}
+                  rows={2}
+                  placeholder="Lời chúc / Thông báo gửi kèm tới người được trao giải..."
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                />
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSubmitStageAward(true)}
+                    className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
+                  >
+                    <Award className="w-4 h-4" />
+                    <span>
+                      Trao Giải & Mời Lên Sân Khấu (+{formatVND(Math.max(0, awardPrizeMoney))})
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSubmitStageAward(false)}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>
+                      Tăng Tiền Riêng Ngay (+{formatVND(Math.max(0, awardPrizeMoney))})
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-slate-300">
+                  Lịch sử Trao Giải & Cấp Thưởng Gần Đây ({stageAwards.length})
+                </h4>
+                {stageAwards.length === 0 ? (
+                  <p className="text-xs text-slate-400 p-4 rounded-xl bg-slate-950 border border-slate-800">
+                    Chưa có lượt trao giải sân khấu nào. Chọn một học sinh bên trên để vinh danh!
+                  </p>
+                ) : (
+                  stageAwards.map((aw) => (
+                    <div
+                      key={aw.id}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm text-white">{aw.targetName}</span>
+                          <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-semibold">
+                            {aw.awardTitle}
+                          </span>
+                          <span className="text-xs font-mono-nums text-emerald-400 font-bold">
+                            +{formatVND(aw.prizeMoney)}
+                            {aw.xpBonus > 0 ? ` · +${aw.xpBonus} XP` : ''}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              aw.status === 'claimed'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : aw.inviteToStage
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-sky-500/20 text-sky-300'
+                            }`}
+                          >
+                            {aw.status === 'claimed'
+                              ? 'Đã nhận giải'
+                              : aw.inviteToStage
+                                ? 'Đang mời lên Sân Khấu'
+                                : 'Chờ cộng tiền'}
+                          </span>
+                        </div>
+                        {aw.message && (
+                          <p className="text-xs text-slate-400 mt-1 break-words">{aw.message}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteStageAward(aw.id)}
+                        className="p-2 rounded-lg bg-rose-950/60 hover:bg-rose-800 text-rose-300 self-start sm:self-center shrink-0"
+                        title="Xóa thông báo giải thưởng"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           )}
 

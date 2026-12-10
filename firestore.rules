@@ -75,13 +75,13 @@ service cloud.firestore {
         data.hasGlasses is bool &&
         data.skinTone is string && data.skinTone.size() > 0 && data.skinTone.size() <= 20 &&
         data.equippedUniform in ['white_246', 'green_35', 'vip_8a3'] &&
-        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit'] &&
+        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit', 'ethnic_lolo', 'ethnic_tay_nung', 'ethnic_hmong', 'ethnic_dao'] &&
         data.equippedVehicle in ['walk', 'bike', 'scooter', 'motorbike', 'car', 'plane'] &&
         data.equippedSupply in ['basic_books', 'casio_kit', 'ergonomic_bag', 'ipad_pro', 'ar_workstation'] &&
         data.isDelinquent is bool &&
         data.wearingHelmet is bool &&
         isValidStringList(data.ownedUniforms, 10) &&
-        isValidStringList(data.ownedOutfits, 16) &&
+        isValidStringList(data.ownedOutfits, 24) &&
         isValidStringList(data.ownedVehicles, 10) &&
         isValidStringList(data.ownedSupplies, 10) &&
         isValidStringList(data.ownedStartups, 10) &&
@@ -195,7 +195,7 @@ service cloud.firestore {
         data.hasGlasses is bool &&
         data.skinTone is string && data.skinTone.size() > 0 && data.skinTone.size() <= 20 &&
         data.equippedUniform in ['white_246', 'green_35', 'vip_8a3'] &&
-        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit'] &&
+        data.equippedOutfit in ['school_uniform', 'street_hoodie', 'bomber_ls', 'sport_track', 'korean_blazer', 'pleated_skirt', 'denim_jacket', 'pastel_cardigan', 'ao_dai_vn', 'ao_dai_white', 'princess_dress', 'formal_suit', 'ethnic_lolo', 'ethnic_tay_nung', 'ethnic_hmong', 'ethnic_dao'] &&
         data.equippedVehicle in ['walk', 'bike', 'scooter', 'motorbike', 'car', 'plane'] &&
         data.isDelinquent is bool &&
         data.wearingHelmet is bool &&
@@ -326,6 +326,35 @@ service cloud.firestore {
         data.deleted is bool &&
         data.createdAtMs is number && data.createdAtMs >= 0 &&
         data.createdAt is timestamp;
+    }
+
+    function isValidStageAward(data, awardIdParam) {
+      return data.keys().hasAll([
+          'id', 'targetUid', 'targetName', 'issuedByUid', 'issuedByName',
+          'awardTitle', 'message', 'prizeMoney', 'xpBonus', 'inviteToStage',
+          'status', 'published', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'targetUid', 'targetName', 'issuedByUid', 'issuedByName',
+          'awardTitle', 'message', 'prizeMoney', 'xpBonus', 'inviteToStage',
+          'status', 'published', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == awardIdParam &&
+        isValidId(data.targetUid) &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 60 &&
+        isValidId(data.issuedByUid) &&
+        data.issuedByName is string && data.issuedByName.size() >= 1 && data.issuedByName.size() <= 60 &&
+        data.awardTitle is string && data.awardTitle.size() >= 1 && data.awardTitle.size() <= 100 &&
+        data.message is string && data.message.size() <= 240 &&
+        data.prizeMoney is number && data.prizeMoney >= 0 && data.prizeMoney <= 50000000 &&
+        data.xpBonus is number && data.xpBonus >= 0 && data.xpBonus <= 5000 &&
+        data.inviteToStage is bool &&
+        data.status in ['pending', 'claimed'] &&
+        data.published is bool &&
+        data.createdAtMs is number && data.createdAtMs >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     match /students/{userId} {
@@ -538,6 +567,37 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['deleted']) &&
         incoming().deleted == true;
       allow delete: if isVerifiedUser() && isValidId(memoryId) && (isSuperAdmin() || existing().authorUid == request.auth.uid);
+    }
+
+    match /stageAwards/{awardId} {
+      allow get: if isVerifiedUser() && isValidId(awardId);
+      allow list: if isVerifiedUser() && resource.data.published == true;
+      allow create: if isSuperAdmin() && isValidId(awardId) &&
+        isValidStageAward(incoming(), awardId) &&
+        incoming().issuedByUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().published == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(awardId) &&
+        isValidStageAward(incoming(), awardId) &&
+        incoming().id == existing().id &&
+        incoming().targetUid == existing().targetUid &&
+        incoming().issuedByUid == existing().issuedByUid &&
+        incoming().prizeMoney == existing().prizeMoney &&
+        incoming().xpBonus == existing().xpBonus &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            request.auth.uid == existing().targetUid &&
+            existing().status == 'pending' &&
+            incoming().status == 'claimed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          isSuperAdmin()
+        );
+      allow delete: if isSuperAdmin() && isValidId(awardId);
     }
   }
 }

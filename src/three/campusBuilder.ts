@@ -372,15 +372,42 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     stageGroup.add(col);
   });
 
+  // Front Ceremonial Stairs + Red Carpet Runner onto Stage (world x = -18.0..-16.6, z = -1.2..5.2)
+  const stepMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+  const redCarpetMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.72 });
+  [
+    { h: 0.27, y: 0.135, z: 4.45 },
+    { h: 0.54, y: 0.27, z: 4.0 },
+    { h: 0.76, y: 0.38, z: 3.55 },
+  ].forEach((st) => {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(6.4, st.h, 0.48), stepMat);
+    step.position.set(0, st.y, st.z);
+    step.castShadow = true;
+    step.receiveShadow = true;
+    stageGroup.add(step);
+
+    const carpet = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.03, 0.46), redCarpetMat);
+    carpet.position.set(0, st.h + 0.015, st.z);
+    stageGroup.add(carpet);
+  });
+
+  // Stage center red carpet runner on turf
+  const stageCarpet = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.03, 4.6), redCarpetMat);
+  stageCarpet.position.set(0, 0.835, 1.1);
+  stageGroup.add(stageCarpet);
+
   root.add(stageGroup);
-  colliders.push({ minX: -25.2, maxX: -18.0, minZ: -7.5, maxZ: 11.5 });
+  // Back LED & wings wall collider (full height) + riser base colliders (maxY 0.72) outside stairs
+  colliders.push({ minX: -25.2, maxX: -23.3, minZ: -7.5, maxZ: 11.5 });
+  colliders.push({ minX: -23.3, maxX: -18.0, minZ: -7.2, maxZ: -1.3, maxY: 0.72 });
+  colliders.push({ minX: -23.3, maxX: -18.0, minZ: 5.3, maxZ: 11.2, maxY: 0.72 });
   zones.push({
     id: 'stage',
     label: 'Sân Khấu Trao Giải',
-    sublabel: 'Xem Bảng Xếp Hạng Tuần & Điểm Danh VIP',
-    x: -15.5,
+    sublabel: 'Xem Bảng Xếp Hạng Tuần & Vinh Danh Sân Khấu',
+    x: -17.5,
     z: 2,
-    radius: 4.5,
+    radius: 5.5,
   });
 
   // 4. Multi-story Yellow School Building & Classroom 8A3 (Images 3 & 5)
