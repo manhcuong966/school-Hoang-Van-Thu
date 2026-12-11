@@ -34,7 +34,8 @@ interface TownVenueModalProps {
   onBuyFood: (item: FoodItemDef) => void;
   onWorkJollibee: () => void;
   onWinNetGame: (prizeMoney: number, xpGain: number, fee: number) => void;
-  onParkPlay: (energyGain: number, xpGain: number, label: string) => void;
+  onBoardFerrisWheel: () => void;
+  onStartParkSlide: () => void;
   onTakeGrabRide: (dest: GrabDestination) => void;
   onAcceptGrabMission: (mission: ActiveGrabMission) => void;
   onCancelGrabMission: () => void;
@@ -49,7 +50,8 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
   onBuyFood,
   onWorkJollibee,
   onWinNetGame,
-  onParkPlay,
+  onBoardFerrisWheel,
+  onStartParkSlide,
   onTakeGrabRide,
   onAcceptGrabMission,
   onCancelGrabMission,
@@ -359,40 +361,40 @@ export const TownVenueModal: React.FC<TownVenueModalProps> = ({
                   <h3 className="font-display font-bold text-base text-white">
                     Ngồi Vòng Quay Mặt Trời Ngắm Toàn Trường
                   </h3>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Thư giãn trên cabin vòng quay công viên giúp phục hồi nhanh năng lượng sau giờ học.
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    Lên trực tiếp cabin vòng quay 3D xoay 360° ngắm toàn cảnh THCS Hoàng Văn Thụ! Ngồi thư giãn đủ 10 giây để phục hồi năng lượng.
                   </p>
                   <p className="text-xs font-mono-nums text-emerald-400 mt-3">
-                    +45% Năng lượng · +25 XP · Miễn phí
+                    +45% Năng lượng · +25 XP (khi ngồi đủ 10s) · Miễn phí
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => onParkPlay(45, 25, 'Đi Vòng Quay Công Viên')}
+                  onClick={onBoardFerrisWheel}
                   className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors"
                 >
-                  Lên Vòng Quay Ngay
+                  Lên Cabin Vòng Quay Ngay
                 </button>
               </div>
 
               <div className="p-5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-4">
                 <div>
                   <h3 className="font-display font-bold text-base text-white">
-                    Chơi Cầu Trượt & Dạo Hồ Nước Xanh
+                    Trượt Cầu Trượt Công Viên 3D
                   </h3>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Vận động nhẹ nhàng cùng bạn bè lớp 8A3 ngoài trời xanh mát.
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    Leo lên đỉnh cầu trượt vàng và trượt thẳng xuống sân cỏ công viên bên hồ nước xanh mát!
                   </p>
                   <p className="text-xs font-mono-nums text-emerald-400 mt-3">
-                    +30% Năng lượng · +20 XP · Miễn phí
+                    +30% Năng lượng · +20 XP (khi trượt xong) · Miễn phí
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => onParkPlay(30, 20, 'Vui chơi tại Công Viên')}
+                  onClick={onStartParkSlide}
                   className="w-full py-2.5 rounded-lg bg-lime-500 hover:bg-lime-400 text-slate-950 font-bold text-xs transition-colors"
                 >
-                  Vui Chơi Thư Giãn
+                  Lên Cầu Trượt Ngay
                 </button>
               </div>
             </div>

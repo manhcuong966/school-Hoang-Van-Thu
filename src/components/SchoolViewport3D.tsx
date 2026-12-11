@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { getRequiredUniformForDay, getVehicleCapacity, MUSEUM_SLOTS, VEHICLES } from '../data/gameData';
+import {
+  getRequiredUniformForDay,
+  getVehicleCapacity,
+  MUSEUM_SLOTS,
+  MUSEUM_Z_OFFSET,
+  VEHICLES,
+} from '../data/gameData';
 import { buildHoangVanThuCampus, CampusBuildResult } from '../three/campusBuilder';
 import {
   createFloatingNameTag,
@@ -65,6 +71,8 @@ interface SchoolViewport3DProps {
   teleportTargetRef: React.MutableRefObject<TeleportTarget | null>;
   movementPaused?: boolean;
   ridingTarget?: { driverUid: string; seatIndex: number } | null;
+  ridingFerrisWheel?: boolean;
+  slidingParkSlide?: boolean;
   onNearestZoneChange: (zone: InteractiveZone | null) => void;
   onInteractZone: (zone: InteractiveZone) => void;
   onPositionUpdate: (x: number, z: number, rotY: number, effectiveVehicle: VehicleId) => void;
@@ -75,6 +83,8 @@ interface SchoolViewport3DProps {
   onNearbyRideOfferChange?: (offer: RideOffer | null) => void;
   onRideExitRequest?: (reason?: string) => void;
   onBoardRideTrigger?: (offer: RideOffer) => void;
+  onExitFerrisWheel?: () => void;
+  onCompleteParkSlide?: () => void;
 }
 
 // Pre-allocated math helpers (zero GC inside render loop)
@@ -177,6 +187,8 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   teleportTargetRef,
   movementPaused = false,
   ridingTarget = null,
+  ridingFerrisWheel = false,
+  slidingParkSlide = false,
   onNearestZoneChange,
   onInteractZone,
   onPositionUpdate,
@@ -187,6 +199,8 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   onNearbyRideOfferChange,
   onRideExitRequest,
   onBoardRideTrigger,
+  onExitFerrisWheel,
+  onCompleteParkSlide,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -242,6 +256,18 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   const onBoardRideTriggerRef = useRef(onBoardRideTrigger);
   onBoardRideTriggerRef.current = onBoardRideTrigger;
 
+  const ridingFerrisWheelRef = useRef(ridingFerrisWheel);
+  ridingFerrisWheelRef.current = ridingFerrisWheel;
+
+  const slidingParkSlideRef = useRef(slidingParkSlide);
+  slidingParkSlideRef.current = slidingParkSlide;
+
+  const onExitFerrisWheelRef = useRef(onExitFerrisWheel);
+  onExitFerrisWheelRef.current = onExitFerrisWheel;
+
+  const onCompleteParkSlideRef = useRef(onCompleteParkSlide);
+  onCompleteParkSlideRef.current = onCompleteParkSlide;
+
   const movementPausedRef = useRef(movementPaused);
   movementPausedRef.current = movementPaused;
   const clearInputsRef = useRef<() => void>(() => {});
@@ -259,6 +285,10 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
   const localIsPassengerRef = useRef(false);
   const localPassengerDriverVehicleRef = useRef<VehicleId>('walk');
   const localPassengerSeatRef = useRef(0);
+  const ferrisActiveRef = useRef(false);
+  const ferrisCabinIndexRef = useRef(0);
+  const slideActiveRef = useRef(false);
+  const slideStartElapsedRef = useRef(0);
   const rideExitRequestedForRef = useRef<string | null>(null);
   const nearbyRideOfferRef = useRef<RideOffer | null>(null);
   const npcRigsRef = useRef<
@@ -1151,12 +1181,20 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         return;
       }
       keys[e.code] = true;
-      if (e.code === 'KeyE' && !e.repeat && nearestZoneRef.current) {
-        clearAllInputs();
-        onInteractRef.current(nearestZoneRef.current);
+      if (e.code === 'KeyE' && !e.repeat) {
+        if (ridingFerrisWheelRef.current) {
+          clearAllInputs();
+          onExitFerrisWheelRef.current?.();
+        } else if (nearestZoneRef.current && !slideActiveRef.current) {
+          clearAllInputs();
+          onInteractRef.current(nearestZoneRef.current);
+        }
       }
       if (e.code === 'KeyF' && !e.repeat) {
-        if (ridingTargetRef.current) {
+        if (ridingFerrisWheelRef.current) {
+          clearAllInputs();
+          onExitFerrisWheelRef.current?.();
+        } else if (ridingTargetRef.current) {
           clearAllInputs();
           onRideExitRequestRef.current?.();
         } else if (nearbyRideOfferRef.current && onBoardRideTriggerRef.current) {
@@ -1254,14 +1292,31 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
       if (nx < -68 || nx > 76 || nz < -38 || nz > 78) return true;
       if (canFly) return false;
 
-      // Prevent falling backward into the stairwell from Floor 2 South edge (Museum X shifted +12)
-      if (ny >= 3.2 && prevZ > 2.45 && nz <= 2.45 && nx >= 60.8 && nx <= 67.8) {
+      // Prevent falling backward into the stairwell from Floor 2 South edge
+      if (
+        ny >= 3.2 &&
+        prevZ > 2.45 + MUSEUM_Z_OFFSET &&
+        nz <= 2.45 + MUSEUM_Z_OFFSET &&
+        nx >= 60.8 &&
+        nx <= 67.8
+      ) {
         return true;
       }
 
       // Prevent clipping under the concrete staircase from Ground Floor sides/back
-      const wasInStairOpening = prevX >= 60.8 && prevX <= 67.8 && prevZ <= 2.5 && prevZ >= -12.5;
-      if (ny < 0.35 && !wasInStairOpening && nx >= 60.8 && nx <= 67.8 && nz >= -12.5 && nz <= 0.6) {
+      const wasInStairOpening =
+        prevX >= 60.8 &&
+        prevX <= 67.8 &&
+        prevZ <= 2.5 + MUSEUM_Z_OFFSET &&
+        prevZ >= -12.5 + MUSEUM_Z_OFFSET;
+      if (
+        ny < 0.35 &&
+        !wasInStairOpening &&
+        nx >= 60.8 &&
+        nx <= 67.8 &&
+        nz >= -12.5 + MUSEUM_Z_OFFSET &&
+        nz <= 0.6 + MUSEUM_Z_OFFSET
+      ) {
         return true;
       }
 
@@ -1322,6 +1377,9 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
       if (teleportTargetRef.current) {
         if (ridingTargetRef.current) {
           onRideExitRequestRef.current?.();
+        }
+        if (ridingFerrisWheelRef.current) {
+          onExitFerrisWheelRef.current?.();
         }
         const ty = teleportTargetRef.current.y ?? 0;
         playerYRef.current = ty;
@@ -1422,21 +1480,133 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
           nearbyRideOfferRef.current = null;
           onNearbyRideOfferRef.current?.(null);
         }
+      } else if (ridingFerrisWheelRef.current && !teleported) {
+        if (!ferrisActiveRef.current) {
+          ferrisActiveRef.current = true;
+          const wheelAngle = elapsed * 0.45;
+          let bestIdx = 0;
+          let lowestSin = Infinity;
+          for (let ci = 0; ci < 6; ci++) {
+            const s = Math.sin((ci * Math.PI * 2) / 6 + wheelAngle);
+            if (s < lowestSin) {
+              lowestSin = s;
+              bestIdx = ci;
+            }
+          }
+          ferrisCabinIndexRef.current = bestIdx;
+          effectiveVehicleRef.current = 'walk';
+          isStowedRef.current = true;
+          playerRig.setRideState('walk', false, 0);
+          playerRig.setSeatedPose('ferris');
+          playerRig.updateHelmet(false);
+          onStowStateChangeRef.current(true, 'walk');
+        }
+
+        const baseAngle = (ferrisCabinIndexRef.current * Math.PI * 2) / 6;
+        const theta = baseAngle + elapsed * 0.45;
+        const seatWorldX = 13 + Math.cos(theta) * 4.2;
+        const seatWorldY = 6.0 + Math.sin(theta) * 4.2 - 1.15;
+        const seatWorldZ = 61.5;
+
+        playerRig.root.position.set(seatWorldX, seatWorldY, seatWorldZ);
+        playerRig.root.rotation.y = Math.PI;
+        playerYRef.current = seatWorldY;
+        pxNow = seatWorldX;
+        pzNow = seatWorldZ;
+        effectiveVehicle = 'walk';
+        effectiveDef = VEHICLES[0];
+
+        playerRig.animate(elapsed, 0, false, 'walk', false, false, false);
+
+        if (nowMs - lastNetEmitMs > 300) {
+          lastNetEmitMs = nowMs;
+          onPositionUpdateRef.current(pxNow, pzNow, Math.PI, 'walk');
+        }
+
+        if (nearbyRideOfferRef.current !== null) {
+          nearbyRideOfferRef.current = null;
+          onNearbyRideOfferRef.current?.(null);
+        }
+      } else if (slidingParkSlideRef.current && !teleported) {
+        if (!slideActiveRef.current) {
+          slideActiveRef.current = true;
+          slideStartElapsedRef.current = elapsed;
+          effectiveVehicleRef.current = 'walk';
+          isStowedRef.current = true;
+          playerRig.setRideState('walk', false, 0);
+          playerRig.setSeatedPose('slide');
+          playerRig.updateHelmet(false);
+          onStowStateChangeRef.current(true, 'walk');
+        }
+
+        const slideProgress = THREE.MathUtils.clamp((elapsed - slideStartElapsedRef.current) / 2.2, 0, 1);
+        const glide = THREE.MathUtils.smoothstep(slideProgress, 0.08, 0.94);
+        const sx = 6.5;
+        const sy = THREE.MathUtils.lerp(2.05, 0, glide);
+        const sz = THREE.MathUtils.lerp(55.1, 50.6, glide);
+
+        playerRig.root.position.set(sx, sy, sz);
+        playerRig.root.rotation.y = Math.PI;
+        playerYRef.current = sy;
+        pxNow = sx;
+        pzNow = sz;
+        effectiveVehicle = 'walk';
+        effectiveDef = VEHICLES[0];
+
+        playerRig.animate(elapsed, 0, false, 'walk', false, false, false);
+
+        if (slideProgress >= 1) {
+          slideActiveRef.current = false;
+          playerRig.setSeatedPose('none');
+          playerYRef.current = 0;
+          playerRig.root.position.set(6.5, 0, 50.2);
+          onCompleteParkSlideRef.current?.();
+        }
+
+        if (nearbyRideOfferRef.current !== null) {
+          nearbyRideOfferRef.current = null;
+          onNearbyRideOfferRef.current?.(null);
+        }
       } else {
-        const justDismounted = localIsPassengerRef.current;
+        let justDismounted = localIsPassengerRef.current;
         if (justDismounted) {
           localIsPassengerRef.current = false;
           localPassengerDriverVehicleRef.current = 'walk';
           playerYRef.current = 0;
           playerRig.root.position.y = 0;
         }
+        if (ferrisActiveRef.current) {
+          ferrisActiveRef.current = false;
+          justDismounted = true;
+          playerRig.setSeatedPose('none');
+          if (!teleported) {
+            playerYRef.current = 0;
+            playerRig.root.position.set(13, 0, 57.5);
+            playerRig.root.rotation.y = Math.PI;
+          }
+        }
+        if (slideActiveRef.current) {
+          slideActiveRef.current = false;
+          justDismounted = true;
+          playerRig.setSeatedPose('none');
+          if (!teleported) {
+            playerYRef.current = 0;
+            playerRig.root.position.set(6.5, 0, 50.2);
+            playerRig.root.rotation.y = Math.PI;
+          }
+        }
 
         const curX = playerRig.root.position.x;
         const curZ = playerRig.root.position.z;
+        const prevX = curX;
         const prevZ = curZ;
 
-        const curInSchool = curX >= -26 && curX <= 31 && curZ >= -30 && curZ <= 29.2;
-        const curInMuseum = curX >= 45.5 && curX <= 68.5 && curZ >= -18.5 && curZ <= 14.5;
+        const curInSchool = curX >= -28.8 && curX <= 30.8 && curZ >= -30.2 && curZ <= 29.2;
+        const curInMuseum =
+          curX >= 45.5 &&
+          curX <= 68.5 &&
+          curZ >= -18.5 + MUSEUM_Z_OFFSET &&
+          curZ <= 14.5 + MUSEUM_Z_OFFSET;
         const curStowed = (curInSchool || curInMuseum) && curState.equippedVehicle !== 'walk';
         const activeVehiclePre: VehicleId = curStowed ? 'walk' : curState.equippedVehicle;
         const vehicleDefPre = VEHICLES.find((v) => v.id === activeVehiclePre) || VEHICLES[0];
@@ -1496,8 +1666,12 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
         pzNow = playerRig.root.position.z;
 
         // Re-evaluate indoor auto-stow immediately after movement or teleport
-        const isInSchool = pxNow >= -26 && pxNow <= 31 && pzNow >= -30 && pzNow <= 29.2;
-        const isInMuseum = pxNow >= 45.5 && pxNow <= 68.5 && pzNow >= -18.5 && pzNow <= 14.5;
+        const isInSchool = pxNow >= -28.8 && pxNow <= 30.8 && pzNow >= -30.2 && pzNow <= 29.2;
+        const isInMuseum =
+          pxNow >= 45.5 &&
+          pxNow <= 68.5 &&
+          pzNow >= -18.5 + MUSEUM_Z_OFFSET &&
+          pzNow <= 14.5 + MUSEUM_Z_OFFSET;
         const isStowed = (isInSchool || isInMuseum) && curState.equippedVehicle !== 'walk';
         effectiveVehicle = isStowed ? 'walk' : curState.equippedVehicle;
         effectiveDef = VEHICLES.find((v) => v.id === effectiveVehicle) || VEHICLES[0];
@@ -1536,13 +1710,21 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
 
         // Compute 2-Story Museum & Award Stage floor / ramp elevation
         if (!effectiveDef.canFly) {
-          const inMuseumFootprint = pxNow >= 46.0 && pxNow <= 68.0 && pzNow >= -18.0 && pzNow <= 14.0;
-          const inStairwell = pxNow >= 61.0 && pxNow <= 67.6 && pzNow >= -12.5 && pzNow <= 2.5;
+          const inMuseumFootprint =
+            pxNow >= 46.0 &&
+            pxNow <= 68.0 &&
+            pzNow >= -18.0 + MUSEUM_Z_OFFSET &&
+            pzNow <= 14.0 + MUSEUM_Z_OFFSET;
+          const inStairwell =
+            pxNow >= 61.0 &&
+            pxNow <= 67.6 &&
+            pzNow >= -12.5 + MUSEUM_Z_OFFSET &&
+            pzNow <= 2.5 + MUSEUM_Z_OFFSET;
           const onStageStairs = pxNow >= -18.1 && pxNow <= -16.6 && pzNow >= -1.2 && pzNow <= 5.2;
           const onStageDeck = pxNow >= -23.4 && pxNow <= -17.9 && pzNow >= -7.1 && pzNow <= 11.1;
 
           if (inStairwell) {
-            const frac = THREE.MathUtils.clamp((2.0 - pzNow) / 14.0, 0, 1);
+            const frac = THREE.MathUtils.clamp((2.0 + MUSEUM_Z_OFFSET - pzNow) / 14.0, 0, 1);
             playerYRef.current = frac * 5.2;
           } else if (inMuseumFootprint && playerYRef.current >= 2.8) {
             playerYRef.current = 5.2;
@@ -1580,16 +1762,22 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
           );
         }
 
-        // Exact stop-line crossing: Z = 33.3 (school side -> road) or Z = 42.7 (town side -> road)
+        // Red-light rule: Pedestrians ('walk') are NEVER penalized anywhere;
+        // Ground vehicles are ONLY penalized when crossing the 5 horizontal white stripes (|x| <= 3.8, z = 33.3..42.7)
         const tlCheck = getTrafficLightState(nowMs);
-        const crossedSouthStop = prevZ < 33.3 && pzNow >= 33.3;
-        const crossedNorthStop = prevZ > 42.7 && pzNow <= 42.7;
+        const inCrosswalkX = Math.abs(pxNow) <= 3.8 || Math.abs(prevX) <= 3.8;
+        const inCrosswalkZ =
+          (pzNow >= 33.3 && pzNow <= 42.7) || (prevZ >= 33.3 && prevZ <= 42.7);
+        const crossedSouthStop = prevZ < 33.3 && pzNow >= 33.3 && inCrosswalkX;
+        const crossedNorthStop = prevZ > 42.7 && pzNow <= 42.7 && inCrosswalkX;
+        const crossedWestStripe = prevX < -3.8 && pxNow >= -3.8 && inCrosswalkZ;
+        const crossedEastStripe = prevX > 3.8 && pxNow <= 3.8 && inCrosswalkZ;
         if (
           !teleported &&
+          effectiveVehicle !== 'walk' &&
           !effectiveDef.canFly &&
           tlCheck.phase === 'red' &&
-          (crossedSouthStop || crossedNorthStop) &&
-          Math.abs(pxNow) <= 24 &&
+          (crossedSouthStop || crossedNorthStop || crossedWestStripe || crossedEastStripe) &&
           nowMs - lastViolationTriggerMs > 8000
         ) {
           lastViolationTriggerMs = nowMs;
@@ -1754,6 +1942,7 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
 
       // Proximity check (prioritize 2-stage Grab Pickup / Dropoff!)
       let foundZone: InteractiveZone | null = null;
+      if (!ferrisActiveRef.current && !slideActiveRef.current) {
       const mission = grabMissionRef.current;
       if (mission && playerYRef.current < 2.6) {
         if (mission.stage === 'pickup') {
@@ -1798,7 +1987,7 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
           if ((z.id === 'museum_floor2_play' || z.id === 'museum_floor2_wall') && !onFloor2) continue;
 
           if (z.id === 'museum_stairs') {
-            const stairTargetZ = onFloor2 ? -13.5 : 3.0;
+            const stairTargetZ = (onFloor2 ? -13.5 : 3.0) + MUSEUM_Z_OFFSET;
             const dStairs = Math.hypot(pxNow - z.x, pzNow - stairTargetZ);
             if (dStairs <= z.radius && dStairs < bestDist) {
               bestDist = dStairs;
@@ -1827,6 +2016,7 @@ export const SchoolViewport3D: React.FC<SchoolViewport3DProps> = ({
             foundZone = z;
           }
         }
+      }
       }
 
       if (

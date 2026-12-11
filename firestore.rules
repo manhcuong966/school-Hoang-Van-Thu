@@ -363,6 +363,22 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidGameSystemConfig(data, configIdParam) {
+      return data.keys().hasAll([
+          'id', 'isLocked', 'maintenanceMessage', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'isLocked', 'maintenanceMessage', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.id == 'gameStatus' &&
+        data.id == configIdParam &&
+        data.isLocked is bool &&
+        data.maintenanceMessage is string && data.maintenanceMessage.size() >= 1 && data.maintenanceMessage.size() <= 240 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 60 &&
+        data.updatedAt is timestamp;
+    }
+
     match /students/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isSuperAdmin());
       allow list: if false;
@@ -604,6 +620,24 @@ service cloud.firestore {
           isSuperAdmin()
         );
       allow delete: if isSuperAdmin() && isValidId(awardId);
+    }
+
+    match /systemConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId) && configId == 'gameStatus';
+      allow list: if false;
+      allow create: if isSuperAdmin() && isValidId(configId) && configId == 'gameStatus' &&
+        isValidGameSystemConfig(incoming(), configId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(configId) && configId == 'gameStatus' &&
+        isValidGameSystemConfig(incoming(), configId) &&
+        incoming().id == existing().id &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isLocked', 'maintenanceMessage', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
   }
 }

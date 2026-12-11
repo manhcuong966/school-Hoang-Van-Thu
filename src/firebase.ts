@@ -25,6 +25,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import {
   AdminAssignment,
   ChatMessage,
+  GameSystemConfig,
   GenderType,
   LeaderboardEntry,
   ModerationState,
@@ -1125,4 +1126,75 @@ export async function deleteStageAward(awardId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// =========================================================================
+// GLOBAL GAME MAINTENANCE LOCK (Super Admin Lock / Unlock)
+// =========================================================================
+
+export const DEFAULT_MAINTENANCE_MESSAGE =
+  'Xin thông cảm! Admin đang sửa chữa và nâng cấp trò chơi. Vui lòng quay lại sau ít phút nhé!';
+
+export function subscribeGameSystemConfig(
+  onData: (config: GameSystemConfig) => void,
+  onError: (err: Error) => void
+): () => void {
+  const path = 'systemConfig/gameStatus';
+  return onSnapshot(
+    doc(db, 'systemConfig', 'gameStatus'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData({
+          id: 'gameStatus',
+          isLocked: false,
+          maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE,
+          updatedByUid: '',
+          updatedByName: 'Admin Chính',
+        });
+        return;
+      }
+      const d = snap.data();
+      onData({
+        id: 'gameStatus',
+        isLocked: Boolean(d.isLocked),
+        maintenanceMessage:
+          typeof d.maintenanceMessage === 'string' && d.maintenanceMessage.trim()
+            ? d.maintenanceMessage.trim()
+            : DEFAULT_MAINTENANCE_MESSAGE,
+        updatedByUid: typeof d.updatedByUid === 'string' ? d.updatedByUid : '',
+        updatedByName: typeof d.updatedByName === 'string' ? d.updatedByName : 'Admin Chính',
+      });
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (e) {
+        onError(e instanceof Error ? e : new Error(String(e)));
+      }
+    }
+  );
+}
+
+export async function setGameMaintenanceConfig(
+  uid: string,
+  adminName: string,
+  isLocked: boolean,
+  maintenanceMessage: string
+): Promise<void> {
+  const path = 'systemConfig/gameStatus';
+  const cleanMessage =
+    maintenanceMessage.trim().slice(0, 240) || DEFAULT_MAINTENANCE_MESSAGE;
+  try {
+    await setDoc(doc(db, 'systemConfig', 'gameStatus'), {
+      id: 'gameStatus',
+      isLocked: Boolean(isLocked),
+      maintenanceMessage: cleanMessage,
+      updatedByUid: uid,
+      updatedByName: (adminName.trim() || 'Admin Chính').slice(0, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 

@@ -711,6 +711,8 @@ export const FOOD_MENU: FoodItemDef[] = [
   },
 ];
 
+export const MUSEUM_Z_OFFSET = -10;
+
 export const GRAB_DESTINATIONS: GrabDestination[] = [
   { id: 'school_gate', label: 'Cổng Trường Hoàng Văn Thụ', x: 0, z: 28, rideFee: 3000 },
   { id: 'math_room', label: 'Phòng Toán 8', x: -14, z: -14.2, rideFee: 4000 },
@@ -722,7 +724,7 @@ export const GRAB_DESTINATIONS: GrabDestination[] = [
   { id: 'net_cafe', label: 'Quán Net Cyber 8A3', x: -12, z: 47, rideFee: 3000 },
   { id: 'park', label: 'Công Viên & Khu Vui Chơi', x: 13, z: 48, rideFee: 4000 },
   { id: 'bookstore', label: 'Nhà Sách & Showroom Xe', x: 35, z: 47, rideFee: 5000 },
-  { id: 'museum_ls', label: 'Bảo Tàng Tỉnh Lạng Sơn', x: 43.5, z: 6, rideFee: 4000 },
+  { id: 'museum_ls', label: 'Bảo Tàng Tỉnh Lạng Sơn', x: 43.5, z: 6 + MUSEUM_Z_OFFSET, rideFee: 4000 },
 ];
 
 export const GRAB_MISSIONS: Array<Omit<ActiveGrabMission, 'id' | 'stage'>> = [

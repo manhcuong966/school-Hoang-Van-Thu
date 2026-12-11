@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   CheckCircle2,
   ClipboardList,
   Copy,
   Gavel,
+  Lock,
+  LockOpen,
   MessageSquareOff,
   Mic,
   MicOff,
@@ -16,11 +18,13 @@ import {
   Trash2,
   UserPlus,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import { formatVND } from '../data/gameData';
 import {
   AdminAssignment,
+  GameSystemConfig,
   ModerationState,
   PlayerPresence,
   StageAward,
@@ -29,7 +33,7 @@ import {
 } from '../types/game';
 import { TrafficLightStatus } from '../utils/trafficLight';
 
-type AdminTabId = 'mic_chat' | 'police' | 'subadmins' | 'tasks' | 'stage_awards';
+type AdminTabId = 'mic_chat' | 'police' | 'subadmins' | 'tasks' | 'stage_awards' | 'maintenance';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -97,6 +101,8 @@ interface AdminPanelModalProps {
   }) => Promise<void>;
   onDeleteStageAward: (awardId: string) => Promise<void>;
   onTeleportToStage: () => void;
+  gameConfig: GameSystemConfig;
+  onSetGameMaintenance: (isLocked: boolean, maintenanceMessage: string) => Promise<void>;
 }
 
 const JOB_TYPE_DEFAULTS: Record<
@@ -164,6 +170,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onCreateStageAward,
   onDeleteStageAward,
   onTeleportToStage,
+  gameConfig,
+  onSetGameMaintenance,
 }) => {
   const canMicOrChat =
     isSuperAdmin || Boolean(mySubAdminRole?.canMuteMic) || Boolean(mySubAdminRole?.canModerateChat);
@@ -174,12 +182,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const availableTabs = useMemo(() => {
     const list: Array<{ id: AdminTabId; label: string }> = [];
     if (isSuperAdmin) list.push({ id: 'stage_awards', label: 'Trao Giải Sân Khấu' });
+    if (isSuperAdmin) {
+      list.push({
+        id: 'maintenance',
+        label: gameConfig.isLocked ? 'Đang Khóa Bảo Trì' : 'Mở / Khóa Game',
+      });
+    }
     if (canMicOrChat) list.push({ id: 'mic_chat', label: 'Mic & Chat' });
     if (canFine) list.push({ id: 'police', label: 'Cảnh Sát Đèn Đỏ' });
     if (isSuperAdmin) list.push({ id: 'subadmins', label: 'Quản Lý Phụ' });
     list.push({ id: 'tasks', label: isSuperAdmin ? 'Phân Công Việc' : 'Nhiệm Vụ Được Giao' });
     return list;
-  }, [canMicOrChat, canFine, isSuperAdmin]);
+  }, [canMicOrChat, canFine, gameConfig.isLocked, isSuperAdmin]);
 
   const [activeTab, setActiveTab] = useState<AdminTabId>(() => availableTabs[0]?.id || 'tasks');
   const effectiveTab = availableTabs.some((t) => t.id === activeTab)
@@ -223,6 +237,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   );
   const [awardPrizeMoney, setAwardPrizeMoney] = useState(500000);
   const [awardXpBonus, setAwardXpBonus] = useState(150);
+
+  // Maintenance Lock State
+  const [maintMessage, setMaintMessage] = useState(gameConfig.maintenanceMessage);
+
+  useEffect(() => {
+    setMaintMessage(gameConfig.maintenanceMessage);
+  }, [gameConfig.maintenanceMessage]);
 
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -340,6 +361,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
+  const handleToggleMaintenance = async (nextLocked: boolean) => {
+    setFormError(null);
+    setBusyMsg(nextLocked ? 'Đang khóa trò chơi để bảo trì...' : 'Đang mở lại trò chơi...');
+    try {
+      await onSetGameMaintenance(nextLocked, maintMessage);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Không thể cập nhật trạng thái khóa trò chơi.'
+      );
+    } finally {
+      setBusyMsg(null);
+    }
+  };
+
   const sortedForPolice = [...onlinePlayers].sort((a, b) => {
     const aViol =
       (a.redLightViolationAt > 0 && now - a.redLightViolationAt < 90000 ? 4 : 0) +
@@ -433,6 +468,111 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-600/60 text-xs text-rose-200 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
               <span>{formError}</span>
+            </div>
+          )}
+
+          {/* TAB: GAME MAINTENANCE LOCK / UNLOCK */}
+          {effectiveTab === 'maintenance' && isSuperAdmin && (
+            <div className="space-y-5">
+              <div
+                className={`p-5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  gameConfig.isLocked
+                    ? 'bg-rose-950/40 border-rose-500/60'
+                    : 'bg-emerald-950/30 border-emerald-500/40'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                      gameConfig.isLocked
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-400/50'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
+                    }`}
+                  >
+                    {gameConfig.isLocked ? (
+                      <Lock className="w-5 h-5" />
+                    ) : (
+                      <LockOpen className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-display font-bold text-base text-white">
+                      {gameConfig.isLocked
+                        ? 'Trò chơi ĐANG KHÓA (Chế độ Admin Bảo Trì)'
+                        : 'Trò chơi ĐANG MỞ cho tất cả học sinh'}
+                    </h3>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      {gameConfig.isLocked
+                        ? 'Tất cả người chơi khác đang thấy thông báo bảo trì và không thể thao tác. Chỉ tài khoản Admin Chính vẫn vào bình thường để kiểm tra & sửa lỗi.'
+                        : 'Khi cần sửa lỗi hoặc cập nhật game, bấm nút Khóa Trò Chơi bên cạnh để tạm khóa màn hình người chơi khác.'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleMaintenance(!gameConfig.isLocked)}
+                  className={`px-4 py-2.5 rounded-xl font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+                    gameConfig.isLocked
+                      ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                      : 'bg-rose-500 hover:bg-rose-400 text-white'
+                  }`}
+                >
+                  {gameConfig.isLocked ? (
+                    <>
+                      <LockOpen className="w-4 h-4" />
+                      <span>Mở Lại Trò Chơi</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Khóa Trò Chơi (Bảo Trì)</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                <div className="flex items-center gap-2 text-amber-300">
+                  <Wrench className="w-4 h-4" />
+                  <h4 className="font-display font-bold text-sm text-white">
+                    Lời nhắn hiển thị trên màn hình khi Khóa Trò Chơi
+                  </h4>
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={240}
+                  value={maintMessage}
+                  onChange={(e) => setMaintMessage(e.target.value)}
+                  placeholder="Nhập thông báo gửi các bạn khi Admin đang sửa game..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white leading-relaxed"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      'Xin thông cảm! Admin đang sửa chữa và nâng cấp trò chơi. Vui lòng quay lại sau ít phút nhé!',
+                      'Admin đang cập nhật bản đồ & xe mới cho lớp 8A3. Xin vui lòng chờ trong giây lát!',
+                      'Hệ thống đang bảo trì định kỳ. Mọi tiến trình học tập của bạn vẫn được lưu an toàn!',
+                    ].map((preset, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setMaintMessage(preset)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-300"
+                      >
+                        Mẫu {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMaintenance(gameConfig.isLocked)}
+                    className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs"
+                  >
+                    Lưu Lời Nhắn
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 

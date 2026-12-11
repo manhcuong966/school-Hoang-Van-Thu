@@ -17,6 +17,8 @@ import {
   Heart,
   Landmark,
   Languages,
+  Lock,
+  LockOpen,
   LogOut,
   MessageSquare,
   Mic,
@@ -44,10 +46,12 @@ import {
   DAY_LABELS,
   formatVND,
   getRequiredUniformForDay,
+  MUSEUM_Z_OFFSET,
   VEHICLES,
 } from '../data/gameData';
 import {
   ActiveGrabMission,
+  GameSystemConfig,
   HubTab,
   InteractiveZone,
   PlayerState,
@@ -109,6 +113,13 @@ interface GameHUDProps {
   ridingWith?: RidingWithInfo | null;
   onBoardRide?: (offer: RideOffer) => void;
   onLeaveRide?: () => void;
+  ridingFerrisWheel?: boolean;
+  ferrisRideSeconds?: number;
+  ferrisRewardClaimed?: boolean;
+  onExitFerrisWheel?: () => void;
+  gameConfig?: GameSystemConfig;
+  isSuperAdmin?: boolean;
+  onQuickUnlockGame?: () => void;
 }
 
 const SUBJECT_ROOMS: Array<{
@@ -174,6 +185,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   ridingWith = null,
   onBoardRide,
   onLeaveRide,
+  ridingFerrisWheel = false,
+  ferrisRideSeconds = 0,
+  ferrisRewardClaimed = false,
+  onExitFerrisWheel,
+  gameConfig,
+  isSuperAdmin = false,
+  onQuickUnlockGame,
 }) => {
   const [dockExpanded, setDockExpanded] = useState(true);
   const [showRoomsPicker, setShowRoomsPicker] = useState(false);
@@ -457,11 +475,29 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <OctagonAlert className="w-4 h-4 shrink-0" />
           <span>
             {trafficLight.phase === 'red'
-              ? `DỪNG TRƯỚC VẠCH TRẮNG! Đèn đỏ (${trafficLight.secondsRemaining}s) — Vượt vạch Z=33.3 / Z=42.7 sẽ bị ghi nhận lỗi`
+              ? `DỪNG TRƯỚC 5 SỌC TRẮNG! Đèn đỏ (${trafficLight.secondsRemaining}s) — Xe vượt qua 5 sọc trắng sẽ bị ghi nhận lỗi`
               : trafficLight.phase === 'yellow'
-                ? `Đèn Vàng (${trafficLight.secondsRemaining}s) — Chuẩn bị dừng trước vạch trắng`
-                : `Đèn Xanh (${trafficLight.secondsRemaining}s) — Được phép qua vạch trắng`}
+                ? `Đèn Vàng (${trafficLight.secondsRemaining}s) — Xe chuẩn bị dừng trước 5 sọc trắng`
+                : `Đèn Xanh (${trafficLight.secondsRemaining}s) — Xe được phép đi qua 5 sọc trắng`}
           </span>
+        </div>
+      )}
+
+      {/* Super Admin Maintenance Active Banner */}
+      {gameConfig?.isLocked && isSuperAdmin && (
+        <div className="pointer-events-auto fixed top-4 left-1/2 -translate-x-1/2 z-30 bg-rose-950/95 border border-rose-400/80 text-white px-4 py-2 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-3 max-w-[92vw]">
+          <Lock className="w-4 h-4 text-rose-300 shrink-0" />
+          <span>Trò chơi ĐANG KHÓA BẢO TRÌ (chỉ Admin vào được)</span>
+          {onQuickUnlockGame && (
+            <button
+              type="button"
+              onClick={onQuickUnlockGame}
+              className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <LockOpen className="w-3 h-3" />
+              <span>Mở lại Game</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -655,8 +691,48 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Bottom Area: Ride-Sharing Prompt + Proximity Prompt + Admin-Only Collapsible Dock */}
+      {/* Bottom Area: Ferris Wheel Ride HUD + Ride-Sharing Prompt + Proximity Prompt + Admin-Only Collapsible Dock */}
       <div className="flex flex-col items-center gap-2.5">
+        {ridingFerrisWheel && (
+          <div className="pointer-events-auto bg-slate-900/95 border border-emerald-400/75 rounded-xl px-4 py-2.5 shadow-xl flex items-center gap-4 max-w-[94vw]">
+            <FerrisWheel className="w-5 h-5 text-emerald-300 animate-spin shrink-0" />
+            <div className="min-w-0">
+              <p className="font-display font-bold text-sm text-white">
+                Đang Ngồi Cabin Vòng Quay 3D Ngắm Toàn Trường
+              </p>
+              {ferrisRewardClaimed ? (
+                <p className="text-xs text-emerald-300 font-semibold">
+                  Đã nhận +45% Năng lượng & +25 XP! Kéo chuột để ngắm cảnh 360° hoặc xuống bất cứ lúc nào.
+                </p>
+              ) : (
+                <div className="mt-1 space-y-1">
+                  <p className="text-xs text-amber-300 font-mono-nums">
+                    Thư giãn trên vòng quay: {Math.min(10, ferrisRideSeconds)}/10s để nhận +45% Năng lượng & +25 XP
+                  </p>
+                  <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-400 transition-all duration-300"
+                      style={{ width: `${Math.min(100, (ferrisRideSeconds / 10) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            {onExitFerrisWheel && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPad(0, 0);
+                  onExitFerrisWheel();
+                }}
+                className="px-3.5 py-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs whitespace-nowrap shrink-0"
+              >
+                [E / F] Xuống Vòng Quay
+              </button>
+            )}
+          </div>
+        )}
+
         {ridingWith && (
           <div className="pointer-events-auto bg-slate-900/95 border border-sky-400/70 rounded-xl px-4 py-2.5 shadow-xl flex items-center gap-4">
             <Users className="w-4 h-4 text-sky-300 shrink-0" />
@@ -831,7 +907,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      onQuickTravel(43.5, 6, 0);
+                      onQuickTravel(43.5, 6 + MUSEUM_Z_OFFSET, 0);
                       onOpenMuseum('floor1');
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-950/90 hover:bg-amber-900 border border-amber-500/50 text-amber-200 font-semibold text-xs transition-colors whitespace-nowrap"

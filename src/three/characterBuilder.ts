@@ -79,6 +79,7 @@ export interface StudentRig {
   updateSupply: (supplyId: SupplyId) => void;
   updateVehicle: (vehicleId: VehicleId) => void;
   setRideState: (vehicleId: VehicleId, isPassenger: boolean, seatIndex?: number) => void;
+  setSeatedPose: (mode: 'none' | 'ferris' | 'slide') => void;
   animate: (
     elapsed: number,
     speedRatio: number,
@@ -961,6 +962,19 @@ export function createStudentRig(
     syncSkirtVisibility();
   };
 
+  let seatedPoseMode: 'none' | 'ferris' | 'slide' = 'none';
+  const setSeatedPose = (mode: 'none' | 'ferris' | 'slide') => {
+    seatedPoseMode = mode;
+    if (mode === 'none') {
+      leftLeg.rotation.x = 0;
+      rightLeg.rotation.x = 0;
+      leftArm.rotation.x = 0;
+      rightArm.rotation.x = 0;
+      bodyGroup.rotation.set(0, 0, 0);
+      bodyGroup.position.y = currentIsPassenger ? 0 : seatYOffset;
+    }
+  };
+
   const applyVehicle = (vId: VehicleId) => {
     setRideState(vId, false, 0);
   };
@@ -1241,6 +1255,17 @@ export function createStudentRig(
     const targetWheelie = canWheelie && isWheelie ? 1 : 0;
     wheelieBlend += (targetWheelie - wheelieBlend) * 0.22;
 
+    if (seatedPoseMode !== 'none') {
+      vehicleMount.rotation.set(0, 0, 0);
+      bodyGroup.rotation.set(seatedPoseMode === 'slide' ? -0.24 : 0, 0, 0);
+      bodyGroup.position.y = seatedPoseMode === 'ferris' ? -0.34 : -0.3;
+      leftLeg.rotation.x = -1.25;
+      rightLeg.rotation.x = -1.25;
+      leftArm.rotation.x = seatedPoseMode === 'ferris' ? -0.68 : -0.45;
+      rightArm.rotation.x = seatedPoseMode === 'ferris' ? -0.68 : -0.45;
+      return;
+    }
+
     if (vId === 'walk') {
       vehicleMount.rotation.set(0, 0, 0);
       bodyGroup.rotation.set(0, 0, 0);
@@ -1332,6 +1357,7 @@ export function createStudentRig(
     updateSupply,
     updateVehicle: applyVehicle,
     setRideState,
+    setSeatedPose,
     animate,
   };
 }

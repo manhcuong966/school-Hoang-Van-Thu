@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GOOD_DEED_SPOTS } from '../data/gameData';
+import { GOOD_DEED_SPOTS, MUSEUM_Z_OFFSET } from '../data/gameData';
 import { InteractiveZone } from '../types/game';
 import {
   createBrickCourtyardTexture,
@@ -81,15 +81,15 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   road.receiveShadow = true;
   root.add(road);
 
-  // Zebra Crosswalk connecting school gate to Town Plaza
+  // Zebra Crosswalk (5 horizontal white stripes for pedestrians crossing gate <-> Town Plaza)
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
   for (let s = -2; s <= 2; s++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.02, 8.2), stripeMat);
-    stripe.position.set(s * 1.6, 0.045, 38);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.02, 0.85), stripeMat);
+    stripe.position.set(0, 0.045, 38 + s * 1.6);
     root.add(stripe);
   }
 
-  // Visible Red-Light Stop Lines (VẠCH DỪNG ĐÈN ĐỎ at Z = 33.3 and Z = 42.7)
+  // Visible Red-Light Stop Lines framing ONLY the 5 horizontal stripes (X = -3.8..3.8, Z = 33.3 and Z = 42.7)
   const stopLineGlowMat = new THREE.MeshStandardMaterial({
     color: 0x22c55e,
     emissive: 0x22c55e,
@@ -98,17 +98,17 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   });
   stopLineMats.push(stopLineGlowMat);
   [33.3, 42.7].forEach((sz, idx) => {
-    const whiteStop = new THREE.Mesh(new THREE.BoxGeometry(48, 0.025, 0.45), stripeMat);
+    const whiteStop = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.025, 0.45), stripeMat);
     whiteStop.position.set(0, 0.05, sz);
     root.add(whiteStop);
 
-    const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(48, 0.03, 0.16), stopLineGlowMat);
+    const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.03, 0.16), stopLineGlowMat);
     glowStrip.position.set(0, 0.055, idx === 0 ? sz - 0.32 : sz + 0.32);
     root.add(glowStrip);
 
     const stopSignTex = createSignTexture(
       'VẠCH DỪNG ĐÈN ĐỎ',
-      'KHÔNG VƯỢT QUA KHI ĐÈN ĐỎ',
+      'XE CƠ GIỚI KHÔNG VƯỢT 5 SỌC TRẮNG',
       '#b91c1c',
       '#ffffff',
       maxAniso
@@ -117,13 +117,13 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
       new THREE.BoxGeometry(2.6, 0.72, 0.14),
       new THREE.MeshStandardMaterial({ map: stopSignTex, roughness: 0.4 })
     );
-    stopSignBoard.position.set(idx === 0 ? -7.2 : 7.2, 1.8, sz);
+    stopSignBoard.position.set(idx === 0 ? -5.4 : 5.4, 1.8, sz);
     root.add(stopSignBoard);
     const stopSignPost = new THREE.Mesh(
       new THREE.CylinderGeometry(0.06, 0.07, 1.8, 8),
       new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 })
     );
-    stopSignPost.position.set(idx === 0 ? -7.2 : 7.2, 0.9, sz);
+    stopSignPost.position.set(idx === 0 ? -5.4 : 5.4, 0.9, sz);
     root.add(stopSignPost);
   });
 
@@ -241,16 +241,64 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   gateSign.castShadow = true;
   gateGroup.add(gateSign);
 
-  [-20, 20].forEach((fx) => {
-    const baseWall = new THREE.Mesh(new THREE.BoxGeometry(18, 0.9, 0.45), greenPillarMat);
+  [
+    { fx: -20, width: 18 },
+    { fx: 21, width: 20 },
+  ].forEach(({ fx, width }) => {
+    const baseWall = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, 0.45), greenPillarMat);
     baseWall.position.set(fx, 0.45, 29.5);
     baseWall.castShadow = true;
     gateGroup.add(baseWall);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(18, 1.2, 0.12), ironMat);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(width, 1.2, 0.12), ironMat);
     rail.position.set(fx, 1.5, 29.5);
     gateGroup.add(rail);
-    colliders.push({ minX: fx - 9, maxX: fx + 9, minZ: 29.1, maxZ: 29.9 });
+    colliders.push({ minX: fx - width / 2, maxX: fx + width / 2, minZ: 29.1, maxZ: 29.9 });
   });
+
+  // 3 Green Perimeter Walls enclosing West (x = -29), North (z = -30.5), and East (x = 31) sides of campus
+  const addFencePillar = (px: number, pz: number) => {
+    const pMesh = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.3, 0.75), greenPillarMat);
+    pMesh.position.set(px, 1.15, pz);
+    pMesh.castShadow = true;
+    pMesh.receiveShadow = true;
+    gateGroup.add(pMesh);
+    const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.9), whiteTrimMat);
+    pCap.position.set(px, 2.38, pz);
+    gateGroup.add(pCap);
+  };
+
+  // Wall 1: West Green Wall (x = -29, z = -30.5..29.5)
+  const westBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, 60), greenPillarMat);
+  westBase.position.set(-29, 0.45, -0.5);
+  westBase.castShadow = true;
+  gateGroup.add(westBase);
+  const westRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.2, 60), ironMat);
+  westRail.position.set(-29, 1.5, -0.5);
+  gateGroup.add(westRail);
+  colliders.push({ minX: -29.4, maxX: -28.6, minZ: -30.7, maxZ: 29.7 });
+  [-30.5, -15.5, -0.5, 14.5, 29.5].forEach((pz) => addFencePillar(-29, pz));
+
+  // Wall 2: North/Back Green Wall (z = -30.5, x = -29..31)
+  const northBase = new THREE.Mesh(new THREE.BoxGeometry(60, 0.9, 0.45), greenPillarMat);
+  northBase.position.set(1, 0.45, -30.5);
+  northBase.castShadow = true;
+  gateGroup.add(northBase);
+  const northRail = new THREE.Mesh(new THREE.BoxGeometry(60, 1.2, 0.12), ironMat);
+  northRail.position.set(1, 1.5, -30.5);
+  gateGroup.add(northRail);
+  colliders.push({ minX: -29.2, maxX: 31.2, minZ: -30.9, maxZ: -30.1 });
+  [-14, 1, 16, 31].forEach((px) => addFencePillar(px, -30.5));
+
+  // Wall 3: East Green Wall (x = 31, z = -30.5..29.5)
+  const eastBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, 60), greenPillarMat);
+  eastBase.position.set(31, 0.45, -0.5);
+  eastBase.castShadow = true;
+  gateGroup.add(eastBase);
+  const eastRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.2, 60), ironMat);
+  eastRail.position.set(31, 1.5, -0.5);
+  gateGroup.add(eastRail);
+  colliders.push({ minX: 30.6, maxX: 31.4, minZ: -30.7, maxZ: 29.7 });
+  [-15.5, -0.5, 14.5, 29.5].forEach((pz) => addFencePillar(31, pz));
 
   const flagColors = [0x38bdf8, 0xfacc15, 0x22c55e, 0xef4444, 0x84cc16];
   flagColors.forEach((col, i) => {
@@ -882,23 +930,82 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   ferrisWheel.add(wheelRim);
 
   const gondolaColors = [0x38bdf8, 0xfacc15, 0x22c55e, 0xa855f7, 0xf97316, 0xec4899];
+  const ferrisCabins: THREE.Group[] = [];
+  const cabinRailMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.65 });
+  const cabinBenchMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+
   for (let i = 0; i < 6; i++) {
     const angle = (i * Math.PI * 2) / 6;
     const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 8.4, 6), wheelStandMat);
     spoke.rotation.z = angle;
     ferrisWheel.add(spoke);
 
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.95, 0.9),
-      new THREE.MeshStandardMaterial({ color: gondolaColors[i], roughness: 0.4 })
-    );
+    const cabin = new THREE.Group();
     cabin.position.set(Math.cos(angle) * 4.2, Math.sin(angle) * 4.2, 0);
+
+    const cabinShellMat = new THREE.MeshStandardMaterial({ color: gondolaColors[i], roughness: 0.38 });
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.1, 1.24), cabinShellMat);
+    floor.position.set(0, -1.2, 0);
+    floor.castShadow = true;
+
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.12, 0.52), cabinBenchMat);
+    bench.position.set(0, -0.92, 0.24);
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.56, 0.1), cabinShellMat);
+    backWall.position.set(0, -0.88, 0.57);
+
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.36, 0.08), cabinShellMat);
+    frontWall.position.set(0, -0.98, -0.57);
+
+    const safetyBar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 8), cabinRailMat);
+    safetyBar.rotation.z = Math.PI / 2;
+    safetyBar.position.set(0, -0.66, -0.48);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 1.18), cabinShellMat);
+    leftWall.position.set(-0.62, -0.94, 0);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 1.18), cabinShellMat);
+    rightWall.position.set(0.62, -0.94, 0);
+
+    const hangerL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.92, 6), cabinRailMat);
+    hangerL.position.set(-0.58, -0.45, 0);
+    const hangerR = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.92, 6), cabinRailMat);
+    hangerR.position.set(0.58, -0.45, 0);
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.26, 8), cabinRailMat);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, 0, 0);
+
+    cabin.add(
+      floor,
+      bench,
+      backWall,
+      frontWall,
+      safetyBar,
+      leftWall,
+      rightWall,
+      hangerL,
+      hangerR,
+      topBar
+    );
     ferrisWheel.add(cabin);
+    ferrisCabins.push(cabin);
   }
   parkGroup.add(ferrisWheel);
   animatedProps.push((t) => {
-    ferrisWheel.rotation.z = t * 0.45;
+    const wheelAngle = t * 0.45;
+    ferrisWheel.rotation.z = wheelAngle;
+    for (let i = 0; i < ferrisCabins.length; i++) {
+      ferrisCabins[i].rotation.z = -wheelAngle;
+    }
   });
+
+  // Ferris wheel boarding deck (local z = -0.5 => world (13, 0, 57.5))
+  const boardingDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 0.16, 2.2),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.55 })
+  );
+  boardingDeck.position.set(0, 0.12, -0.5);
+  boardingDeck.receiveShadow = true;
+  parkGroup.add(boardingDeck);
 
   // Playground Slide (Cầu trượt)
   const slideMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35 });
@@ -937,10 +1044,18 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   zones.push({
     id: 'park',
     label: 'Công Viên & Khu Vui Chơi',
-    sublabel: 'Đi vòng quay & Nghỉ ngơi hồi Năng lượng',
+    sublabel: 'Lên Vòng Quay Mặt Trời hoặc trượt Cầu Trượt hồi Năng lượng',
     x: 13,
     z: 48,
     radius: 4.8,
+  });
+  zones.push({
+    id: 'ferris_wheel',
+    label: 'Trạm Lên Vòng Quay 3D',
+    sublabel: 'Bấm [E] để ngồi vào cabin xoay 360° ngắm toàn trường',
+    x: 13,
+    z: 57.5,
+    radius: 3.4,
   });
 
   // 6D. NHÀ SÁCH & SHOWROOM PHƯƠNG TIỆN 3D (x = 36, z = 57)
@@ -1098,9 +1213,10 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   });
 
   // =========================================================================
-  // 6F. BẢO TÀNG TỈNH LẠNG SƠN (2 Tầng - Dịch ra ngoài bên Đông x = 46..68)
+  // 6F. BẢO TÀNG TỈNH LẠNG SƠN (2 Tầng - Dịch lên phía Bắc z = -28..4, tách khỏi trường)
   // =========================================================================
   const museumGroup = new THREE.Group();
+  museumGroup.position.z = MUSEUM_Z_OFFSET;
   const musWallMat = new THREE.MeshStandardMaterial({ color: 0xfaf5e8, roughness: 0.75 });
   const musTrimMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.55 });
   const musFloor1Mat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
@@ -1124,31 +1240,13 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   });
   const musBrassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.85 });
 
-  // Longer Paved Walkway connecting School East Courtyard (x=30) -> Museum West Gate (x=46)
-  const musWalkway = new THREE.Mesh(new THREE.BoxGeometry(16, 0.07, 12), sidewalkMat);
-  musWalkway.position.set(38, 0.01, 6);
-  musWalkway.receiveShadow = true;
-  museumGroup.add(musWalkway);
-
-  // Decorative Walkway Lantern Posts between School and Museum
-  [36, 42].forEach((wx) => {
-    [-1.2, 13.2].forEach((wz) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 8), musTrimMat);
-      post.position.set(wx, 1.1, wz);
-      museumGroup.add(post);
-      const top = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), musBrassMat);
-      top.position.set(wx, 2.25, wz);
-      museumGroup.add(top);
-    });
-  });
-
-  // Floor 1 Base Platform (x = 46..68, z = -18..14 -> center x=57, z=-2)
+  // Floor 1 Base Platform (local z = -18..14 -> world z = -28..4)
   const musBase = new THREE.Mesh(new THREE.BoxGeometry(22.4, 0.18, 32.4), musFloor1Mat);
   musBase.position.set(57, 0.04, -2);
   musBase.receiveShadow = true;
   museumGroup.add(musBase);
 
-  // Exterior Museum Sign above West Entrance (facing school yard)
+  // Exterior Museum Sign above West Entrance
   const musSignTex = createSignTexture(
     'BẢO TÀNG TỈNH LẠNG SƠN',
     'TẦNG 1: DI TÍCH & TỦ NƯỚC · TẦNG 2: GẮP THÚ & KỶ NIỆM',
@@ -1171,36 +1269,36 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   musSouthSign.position.set(56, 5.2, 14.3);
   museumGroup.add(musSouthSign);
 
-  // Perimeter Walls (2 stories = 10.4m tall, leaving West doorway z=1.5..10.5 and South doorway x=52..60 open!)
-  // North Wall (z = -18, x = 46..68)
+  // Perimeter Walls (2 stories = 10.4m tall, leaving West doorway & South doorway open!)
+  // North Wall
   const wallN = new THREE.Mesh(new THREE.BoxGeometry(22.4, 10.4, 0.55), musWallMat);
   wallN.position.set(57, 5.2, -18);
   wallN.castShadow = true;
   wallN.receiveShadow = true;
   museumGroup.add(wallN);
-  colliders.push({ minX: 45.6, maxX: 68.4, minZ: -18.4, maxZ: -17.5 });
+  colliders.push({ minX: 45.6, maxX: 68.4, minZ: -18.4 + MUSEUM_Z_OFFSET, maxZ: -17.5 + MUSEUM_Z_OFFSET });
 
-  // East Wall (x = 68, z = -18..14)
+  // East Wall
   const wallE = new THREE.Mesh(new THREE.BoxGeometry(0.55, 10.4, 32.4), musWallMat);
   wallE.position.set(68, 5.2, -2);
   wallE.castShadow = true;
   wallE.receiveShadow = true;
   museumGroup.add(wallE);
-  colliders.push({ minX: 67.5, maxX: 68.4, minZ: -18.4, maxZ: 14.4 });
+  colliders.push({ minX: 67.5, maxX: 68.4, minZ: -18.4 + MUSEUM_Z_OFFSET, maxZ: 14.4 + MUSEUM_Z_OFFSET });
 
-  // West-North Wall (x = 46, z = -18..1.5 -> length 19.5, center -8.25)
+  // West-North Wall
   const wallWN = new THREE.Mesh(new THREE.BoxGeometry(0.55, 10.4, 19.5), musWallMat);
   wallWN.position.set(46, 5.2, -8.25);
   wallWN.castShadow = true;
   museumGroup.add(wallWN);
-  colliders.push({ minX: 45.6, maxX: 46.4, minZ: -18.4, maxZ: 1.5 });
+  colliders.push({ minX: 45.6, maxX: 46.4, minZ: -18.4 + MUSEUM_Z_OFFSET, maxZ: 1.5 + MUSEUM_Z_OFFSET });
 
-  // West-South Wall (x = 46, z = 10.5..14 -> length 3.5, center 12.25)
+  // West-South Wall
   const wallWS = new THREE.Mesh(new THREE.BoxGeometry(0.55, 10.4, 3.5), musWallMat);
   wallWS.position.set(46, 5.2, 12.25);
   wallWS.castShadow = true;
   museumGroup.add(wallWS);
-  colliders.push({ minX: 45.6, maxX: 46.4, minZ: 10.5, maxZ: 14.4 });
+  colliders.push({ minX: 45.6, maxX: 46.4, minZ: 10.5 + MUSEUM_Z_OFFSET, maxZ: 14.4 + MUSEUM_Z_OFFSET });
 
   // West Doorway Lintel above z = 1.5..10.5 (y = 4.2..10.4)
   const wallWLintel = new THREE.Mesh(new THREE.BoxGeometry(0.55, 6.2, 9.2), musWallMat);
@@ -1256,17 +1354,17 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   // West Entrance Double Glass Doors (x = 46, z = 6, facing -X -> +X inside)
   buildMuseumDoubleDoor(46, 6, 8.6, Math.PI / 2);
 
-  // South-West Wall (z = 14, x = 46..52 -> length 6, center 49)
+  // South-West Wall
   const wallSW = new THREE.Mesh(new THREE.BoxGeometry(6, 10.4, 0.55), musWallMat);
   wallSW.position.set(49, 5.2, 14);
   museumGroup.add(wallSW);
-  colliders.push({ minX: 45.6, maxX: 52.0, minZ: 13.6, maxZ: 14.4 });
+  colliders.push({ minX: 45.6, maxX: 52.0, minZ: 13.6 + MUSEUM_Z_OFFSET, maxZ: 14.4 + MUSEUM_Z_OFFSET });
 
-  // South-East Wall (z = 14, x = 60..68 -> length 8, center 64)
+  // South-East Wall
   const wallSE = new THREE.Mesh(new THREE.BoxGeometry(8, 10.4, 0.55), musWallMat);
   wallSE.position.set(64, 5.2, 14);
   museumGroup.add(wallSE);
-  colliders.push({ minX: 60.0, maxX: 68.4, minZ: 13.6, maxZ: 14.4 });
+  colliders.push({ minX: 60.0, maxX: 68.4, minZ: 13.6 + MUSEUM_Z_OFFSET, maxZ: 14.4 + MUSEUM_Z_OFFSET });
 
   // South Doorway Lintel above x = 52..60 (y = 4.2..10.4)
   const wallSLintel = new THREE.Mesh(new THREE.BoxGeometry(8.2, 6.2, 0.55), musWallMat);
@@ -1329,7 +1427,14 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   const f2StairGuard = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.0, 15.2), musBalconyGlassMat);
   f2StairGuard.position.set(61.0, 5.7, -5);
   museumGroup.add(f2StairGuard);
-  colliders.push({ minX: 60.7, maxX: 61.3, minZ: -12.5, maxZ: 2.6, minY: 4.5, maxY: 8.0 });
+  colliders.push({
+    minX: 60.7,
+    maxX: 61.3,
+    minZ: -12.5 + MUSEUM_Z_OFFSET,
+    maxZ: 2.6 + MUSEUM_Z_OFFSET,
+    minY: 4.5,
+    maxY: 8.0,
+  });
 
   // Floor 1 Central Heritage Display Pedestal (Ải Chi Lăng / Thành Nhà Mạc miniature diorama) + Stanchions
   const pedBase = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.9, 16), musTrimMat);
@@ -1341,7 +1446,14 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   );
   dioramaMtn.position.set(53.5, 1.45, -2);
   museumGroup.add(dioramaMtn);
-  colliders.push({ minX: 51.2, maxX: 55.8, minZ: -4.2, maxZ: 0.2, minY: 0, maxY: 3.5 });
+  colliders.push({
+    minX: 51.2,
+    maxX: 55.8,
+    minZ: -4.2 + MUSEUM_Z_OFFSET,
+    maxZ: 0.2 + MUSEUM_Z_OFFSET,
+    minY: 0,
+    maxY: 3.5,
+  });
 
   // Brass Stanchion posts around central diorama
   [
@@ -1384,14 +1496,28 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     animatedProps.push((t) => {
       relic.rotation.y = t * 1.4 + vx;
     });
-    colliders.push({ minX: vx - 0.85, maxX: vx + 0.85, minZ: vz - 0.85, maxZ: vz + 0.85, minY: 0, maxY: 3.0 });
+    colliders.push({
+      minX: vx - 0.85,
+      maxX: vx + 0.85,
+      minZ: vz - 0.85 + MUSEUM_Z_OFFSET,
+      maxZ: vz + 0.85 + MUSEUM_Z_OFFSET,
+      minY: 0,
+      maxY: 3.0,
+    });
   });
 
   // Floor 1 Reception Desk + Museum Benches + Potted Plants
   const deskMesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.05, 1.2), musTrimMat);
   deskMesh.position.set(58.8, 0.525, -4.0);
   museumGroup.add(deskMesh);
-  colliders.push({ minX: 57.1, maxX: 60.5, minZ: -4.7, maxZ: -3.3, minY: 0, maxY: 2.5 });
+  colliders.push({
+    minX: 57.1,
+    maxX: 60.5,
+    minZ: -4.7 + MUSEUM_Z_OFFSET,
+    maxZ: -3.3 + MUSEUM_Z_OFFSET,
+    minY: 0,
+    maxY: 2.5,
+  });
 
   [
     [53.5, 9.2],
@@ -1400,7 +1526,14 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.45, 0.95), musTrimMat);
     bench.position.set(bx, 0.225, bz);
     museumGroup.add(bench);
-    colliders.push({ minX: bx - 1.45, maxX: bx + 1.45, minZ: bz - 0.5, maxZ: bz + 0.5, minY: 0, maxY: 1.8 });
+    colliders.push({
+      minX: bx - 1.45,
+      maxX: bx + 1.45,
+      minZ: bz - 0.5 + MUSEUM_Z_OFFSET,
+      maxZ: bz + 0.5 + MUSEUM_Z_OFFSET,
+      minY: 0,
+      maxY: 1.8,
+    });
   });
 
   [
@@ -1458,7 +1591,14 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
   vmDispenser.position.set(-0.12, 0.45, -0.51);
   vmGroup.add(vmDispenser);
   museumGroup.add(vmGroup);
-  colliders.push({ minX: 48.6, maxX: 50.4, minZ: 11.9, maxZ: 13.3, minY: 0, maxY: 2.8 });
+  colliders.push({
+    minX: 48.6,
+    maxX: 50.4,
+    minZ: 11.9 + MUSEUM_Z_OFFSET,
+    maxZ: 13.3 + MUSEUM_Z_OFFSET,
+    minY: 0,
+    maxY: 2.8,
+  });
 
   // 8 Ornate Golden Gallery Frames on Floor 1 Walls (Only Super Admin can hang paintings)
   const f1BannerTex = createSignTexture(
@@ -1563,7 +1703,14 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     craneHook.position.z = Math.cos(t * 0.9) * 0.3;
   });
   museumGroup.add(clawGroup);
-  colliders.push({ minX: 48.2, maxX: 50.2, minZ: 9.4, maxZ: 11.0, minY: 4.8, maxY: 8.2 });
+  colliders.push({
+    minX: 48.2,
+    maxX: 50.2,
+    minZ: 9.4 + MUSEUM_Z_OFFSET,
+    maxZ: 11.0 + MUSEUM_Z_OFFSET,
+    minY: 4.8,
+    maxY: 8.2,
+  });
 
   // Floor 2 Play Kiosk & Souvenir Table
   const arcadeBody = new THREE.Mesh(
@@ -1625,7 +1772,7 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     label: 'Bảo Tàng Lạng Sơn · Tầng 1',
     sublabel: 'Khu Di Tích & Khung Tranh (Admin Chính treo tranh)',
     x: 53.5,
-    z: 4.0,
+    z: 4.0 + MUSEUM_Z_OFFSET,
     radius: 4.5,
   });
 
@@ -1634,7 +1781,7 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     label: 'Tủ Nước Bán Tự Động',
     sublabel: 'Mua nước giải khát hồi Năng lượng ngay trong Bảo Tàng',
     x: 49.5,
-    z: 10.5,
+    z: 10.5 + MUSEUM_Z_OFFSET,
     radius: 3.4,
   });
 
@@ -1643,7 +1790,7 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     label: 'Cầu Thang Bảo Tàng (Tầng 1 ↔ Tầng 2)',
     sublabel: 'Đi bộ lên thang hoặc bấm [E] để chuyển tầng nhanh',
     x: 64.0,
-    z: 3.0,
+    z: 3.0 + MUSEUM_Z_OFFSET,
     radius: 3.4,
   });
 
@@ -1652,7 +1799,7 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     label: 'Bảo Tàng Tầng 2 · Máy Gắp Thú & Đố Vui',
     sublabel: 'Gắp Thú Bông 8A3 & Đố Vui Di Sản Lạng Sơn',
     x: 51.0,
-    z: 8.5,
+    z: 8.5 + MUSEUM_Z_OFFSET,
     radius: 4.4,
   });
 
@@ -1661,7 +1808,7 @@ export function buildHoangVanThuCampus(maxAniso: number): CampusBuildResult {
     label: 'Bảo Tàng Tầng 2 · Bức Tường Kỷ Niệm',
     sublabel: 'Treo ảnh kỷ niệm & Ký tên của bạn lên bảng',
     x: 53.5,
-    z: -13.5,
+    z: -13.5 + MUSEUM_Z_OFFSET,
     radius: 4.8,
   });
 

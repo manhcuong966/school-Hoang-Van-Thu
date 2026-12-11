@@ -275,6 +275,20 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "targetUid", "targetName", "issuedByUid", "issuedByName", "awardTitle", "message", "prizeMoney", "xpBonus", "inviteToStage", "status", "published", "createdAtMs", "createdAt", "updatedAt"]
+    },
+    "GameSystemConfig": {
+      "title": "GameSystemConfig",
+      "description": "Global game maintenance lock configuration managed by the Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isLocked": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "isLocked", "maintenanceMessage", "updatedByUid", "updatedByName", "updatedAt"]
     }
   },
   "firestore": {
@@ -325,6 +339,10 @@
     "/stageAwards/{awardId}": {
       "schema": { "$ref": "#/entities/StageAward" },
       "description": "Stage ceremony invitations and separate system prize money grants issued by Super Admin."
+    },
+    "/systemConfig/{configId}": {
+      "schema": { "$ref": "#/entities/GameSystemConfig" },
+      "description": "Global game maintenance lock configuration managed by Super Admin."
     }
   }
 }

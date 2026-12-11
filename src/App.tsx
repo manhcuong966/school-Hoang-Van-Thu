@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { LogIn, School, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Lock, LogIn, LogOut, School, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { EthnicExhibitionModal } from './components/EthnicExhibitionModal';
 import { GameHUD } from './components/GameHUD';
@@ -20,6 +20,7 @@ import {
   formatVND,
   getVehicleCapacity,
   getXpForNextLevel,
+  MUSEUM_Z_OFFSET,
   OUTFITS,
   PART_TIME_JOBS,
   STARTUPS,
@@ -33,6 +34,7 @@ import {
   createAssignment,
   createMuseumMemory,
   createStageAward,
+  DEFAULT_MAINTENANCE_MESSAGE,
   deleteAssignment,
   deleteMuseumArtwork,
   deleteStageAward,
@@ -45,6 +47,7 @@ import {
   removeSubAdmin,
   saveStudentProfile,
   sendChatMessage,
+  setGameMaintenanceConfig,
   setModerationState,
   setPresenceOffline,
   signInWithGoogle,
@@ -54,6 +57,7 @@ import {
   subscribeAllSubAdmins,
   subscribeAssignments,
   subscribeChatMessages,
+  subscribeGameSystemConfig,
   subscribeMuseumArtworks,
   subscribeMuseumMemories,
   subscribeMyModeration,
@@ -73,6 +77,7 @@ import {
   CharacterLook,
   ChatMessage,
   FoodItemDef,
+  GameSystemConfig,
   GrabDestination,
   HubTab,
   InteractiveZone,
@@ -295,6 +300,17 @@ function MainApp() {
   const [nearCrosswalk, setNearCrosswalk] = useState(false);
   const [ridingTarget, setRidingTarget] = useState<{ driverUid: string; seatIndex: number } | null>(null);
   const [nearbyRideOffer, setNearbyRideOffer] = useState<RideOffer | null>(null);
+  const [ridingFerrisWheel, setRidingFerrisWheel] = useState(false);
+  const [ferrisRideSeconds, setFerrisRideSeconds] = useState(0);
+  const [ferrisRewardClaimed, setFerrisRewardClaimed] = useState(false);
+  const [slidingParkSlide, setSlidingParkSlide] = useState(false);
+  const [gameConfig, setGameConfig] = useState<GameSystemConfig>({
+    id: 'gameStatus',
+    isLocked: false,
+    maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE,
+    updatedByUid: '',
+    updatedByName: 'Admin Chính',
+  });
 
   const moveInputRef = useRef({ x: 0, y: 0 });
   const wheelieInputRef = useRef(false);
@@ -604,6 +620,13 @@ function MainApp() {
       )
     );
 
+    unsubs.push(
+      subscribeGameSystemConfig(
+        (cfg) => setGameConfig(cfg),
+        (err) => console.error('Game system config error:', err)
+      )
+    );
+
     return () => {
       unsubs.forEach((fn) => fn());
     };
@@ -695,7 +718,13 @@ function MainApp() {
     (x: number, z: number, rotY: number, effVehicle: VehicleId) => {
       posRef.current = { x, z, rotY };
       effectiveVehicleStateRef.current = effVehicle;
-      setNearCrosswalk(z >= 29 && z <= 46 && Math.abs(x) <= 24);
+      setNearCrosswalk(
+        effVehicle !== 'walk' &&
+          effVehicle !== 'plane' &&
+          z >= 29 &&
+          z <= 47 &&
+          Math.abs(x) <= 7.5
+      );
       syncMyPresence(true);
     },
     [syncMyPresence]
@@ -891,8 +920,8 @@ function MainApp() {
       if (zone.id === 'museum_stairs') {
         const goingDown = zone.label.includes('Xuống Tầng 1');
         teleportTargetRef.current = goingDown
-          ? { x: 64.0, z: 3.0, y: 0 }
-          : { x: 64.0, z: -13.5, y: 5.2 };
+          ? { x: 64.0, z: 3.0 + MUSEUM_Z_OFFSET, y: 0 }
+          : { x: 64.0, z: -13.5 + MUSEUM_Z_OFFSET, y: 5.2 };
         showToast(
           goingDown
             ? 'Đã xuống Tầng 1 · Khu Di Tích & Tranh Lạng Sơn!'
@@ -960,6 +989,15 @@ function MainApp() {
         setActiveVenue('net_cafe');
       } else if (zone.id === 'park') {
         setActiveVenue('park');
+      } else if (zone.id === 'ferris_wheel') {
+        setRidingTarget(null);
+        setActiveVenue(null);
+        setSlidingParkSlide(false);
+        setFerrisRideSeconds(0);
+        setFerrisRewardClaimed(false);
+        setRidingFerrisWheel(true);
+        soundEngine.playCoin();
+        showToast('Đã lên Cabin Vòng Quay 3D! Ngồi đủ 10 giây để nhận +45% Năng lượng & +25 XP.');
       } else if (zone.id === 'grab_hub') {
         setActiveVenue('grab');
       } else if (zone.id === 'good_deed' && zone.deedSpot) {
@@ -1306,22 +1344,56 @@ function MainApp() {
     [isSuperAdmin]
   );
 
-  const handleParkPlay = (energyGain: number, xpGain: number, label: string) => {
+  const handleBoardFerrisWheel = useCallback(() => {
     if (!requireActivityAccess()) return;
+    setRidingTarget(null);
+    setActiveVenue(null);
+    setSlidingParkSlide(false);
+    setFerrisRideSeconds(0);
+    setFerrisRewardClaimed(false);
+    setRidingFerrisWheel(true);
+    soundEngine.playCoin();
+    showToast('Đã lên Cabin Vòng Quay 3D! Ngồi đủ 10 giây để nhận +45% Năng lượng & +25 XP.');
+  }, [requireActivityAccess, showToast]);
+
+  const handleExitFerrisWheel = useCallback(() => {
+    setRidingFerrisWheel((prev) => {
+      if (prev) {
+        showToast('Bạn đã xuống khỏi Vòng Quay Công Viên.');
+      }
+      return false;
+    });
+    setFerrisRideSeconds(0);
+    setFerrisRewardClaimed(false);
+  }, [showToast]);
+
+  const handleStartParkSlide = useCallback(() => {
+    if (!requireActivityAccess()) return;
+    setRidingTarget(null);
+    setActiveVenue(null);
+    setRidingFerrisWheel(false);
+    setSlidingParkSlide(true);
+    soundEngine.playCoin();
+    showToast('Đang trượt Cầu Trượt Công Viên 3D!');
+  }, [requireActivityAccess, showToast]);
+
+  const handleCompleteParkSlide = useCallback(() => {
+    setSlidingParkSlide(false);
     setPlayerState((prev) => {
       if (!hasFullAccessRef.current) return prev;
-      const prog = applyXpGain(prev, xpGain);
-      soundEngine.playGoodDeed();
-      showToast(`${label}: +${energyGain}% Năng lượng & +${xpGain} XP!`);
+      const prog = applyXpGain(prev, 20);
+      if (prog.leveledUp) soundEngine.playLevelUp();
+      else soundEngine.playGoodDeed();
+      showToast('Trượt Cầu Trượt xong! +30% Năng lượng & +20 XP!');
       return {
         ...prev,
-        energy: Math.min(100, prev.energy + energyGain),
+        energy: Math.min(100, prev.energy + 30),
         xp: prog.xp,
         level: prog.level,
-        weeklyScore: prev.weeklyScore + xpGain,
+        weeklyScore: prev.weeklyScore + 20,
       };
     });
-  };
+  }, [showToast]);
 
   const handleTakeGrabRide = (dest: GrabDestination) => {
     if (!requireActivityAccess()) return;
@@ -1457,10 +1529,10 @@ function MainApp() {
 
   const handleTeleportMuseumFloor = (floor: 1 | 2) => {
     if (floor === 1) {
-      handleQuickTravel(53.5, 4.0, 0);
+      handleQuickTravel(53.5, 4.0 + MUSEUM_Z_OFFSET, 0);
       showToast('Đã dịch chuyển tới Bảo Tàng Tầng 1 (Khu Di Tích & Tranh).');
     } else {
-      handleQuickTravel(53.5, -13.5, 5.2);
+      handleQuickTravel(53.5, -13.5 + MUSEUM_Z_OFFSET, 5.2);
       showToast('Đã dịch chuyển lên Bảo Tàng Tầng 2 (Khu Vui Chơi & Kỷ Niệm).');
     }
   };
@@ -1682,6 +1754,64 @@ function MainApp() {
     showToast('Đã tới khán đài trước Sân Khấu Trao Giải!');
   };
 
+  const handleSetGameMaintenance = async (isLocked: boolean, maintenanceMessage: string) => {
+    if (!user || !isSuperAdmin) return;
+    await setGameMaintenanceConfig(user.uid, playerState.look.name, isLocked, maintenanceMessage);
+    soundEngine.playGoodDeed();
+    showToast(
+      isLocked
+        ? 'Đã KHÓA trò chơi để Admin sửa chữa & bảo trì!'
+        : 'Đã MỞ LẠI trò chơi cho tất cả học sinh!'
+    );
+  };
+
+  const isMaintenanceLocked = Boolean(user && gameConfig.isLocked && !isSuperAdmin);
+
+  useEffect(() => {
+    if (!isMaintenanceLocked) return;
+    stopLocalMic();
+    setRidingFerrisWheel(false);
+    setSlidingParkSlide(false);
+    setRidingTarget(null);
+    setActiveSubjectRoom(null);
+    setHubTab(null);
+    setActiveVenue(null);
+    setMuseumModal((prev) => ({ ...prev, open: false }));
+    setEthnicModalOpen(false);
+    setShowProfile(false);
+    setShowScanner(false);
+    setShopServiceMode(null);
+    setAdminOpen(false);
+    setChatOpen(false);
+  }, [isMaintenanceLocked, stopLocalMic]);
+
+  useEffect(() => {
+    if (!ridingFerrisWheel || isMaintenanceLocked) return;
+    const timer = window.setInterval(() => {
+      setFerrisRideSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [ridingFerrisWheel, isMaintenanceLocked]);
+
+  useEffect(() => {
+    if (!ridingFerrisWheel || ferrisRewardClaimed || ferrisRideSeconds < 10) return;
+    setFerrisRewardClaimed(true);
+    setPlayerState((prev) => {
+      if (!hasFullAccessRef.current) return prev;
+      const prog = applyXpGain(prev, 25);
+      if (prog.leveledUp) soundEngine.playLevelUp();
+      else soundEngine.playGoodDeed();
+      showToast('Hoàn thành 1 vòng Vòng Quay 3D! +45% Năng lượng & +25 XP!');
+      return {
+        ...prev,
+        energy: Math.min(100, prev.energy + 45),
+        xp: prog.xp,
+        level: prog.level,
+        weeklyScore: prev.weeklyScore + 25,
+      };
+    });
+  }, [ferrisRewardClaimed, ferrisRideSeconds, ridingFerrisWheel, showToast]);
+
   const canModerateChat = isSuperAdmin || Boolean(mySubAdminRole?.canModerateChat);
   const canMuteMic = isSuperAdmin || Boolean(mySubAdminRole?.canMuteMic);
   const canOpenAdminPanel =
@@ -1703,6 +1833,7 @@ function MainApp() {
     !authChecked ||
       profileLoading ||
       !user ||
+      isMaintenanceLocked ||
       activeSubjectRoom ||
       hubTab ||
       activeVenue ||
@@ -1732,6 +1863,8 @@ function MainApp() {
         teleportTargetRef={teleportTargetRef}
         movementPaused={isAnyOverlayOpen}
         ridingTarget={ridingTarget}
+        ridingFerrisWheel={ridingFerrisWheel}
+        slidingParkSlide={slidingParkSlide}
         onNearestZoneChange={setNearestZone}
         onInteractZone={handleInteractZone}
         onPositionUpdate={handlePositionUpdate}
@@ -1742,6 +1875,8 @@ function MainApp() {
         onNearbyRideOfferChange={setNearbyRideOffer}
         onRideExitRequest={handleLeaveRide}
         onBoardRideTrigger={handleBoardRide}
+        onExitFerrisWheel={handleExitFerrisWheel}
+        onCompleteParkSlide={handleCompleteParkSlide}
       />
 
       {/* Google Sign-In Gate Overlay */}
@@ -1803,6 +1938,43 @@ function MainApp() {
             </button>
           </div>
         </div>
+      ) : isMaintenanceLocked ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-amber-500/60 rounded-2xl p-7 shadow-2xl space-y-5 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 mx-auto">
+              <Wrench className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 text-xs font-bold">
+                <Lock className="w-3.5 h-3.5" />
+                <span>HỆ THỐNG ĐANG TẠM KHÓA BẢO TRÌ</span>
+              </div>
+              <h2 className="font-display text-2xl font-bold text-white">
+                Xin Thông Cảm! Admin Đang Sửa Trò Chơi
+              </h2>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed">
+              {gameConfig.maintenanceMessage}
+            </div>
+
+            <p className="text-xs text-slate-400">
+              Cập nhật bởi <strong className="text-amber-300">{gameConfig.updatedByName}</strong> · Mọi tiến trình học tập & tiền thưởng của bạn đều được lưu an toàn.
+            </p>
+
+            <div className="pt-1 flex justify-center">
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs inline-flex items-center gap-2 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Đăng xuất / Đổi tài khoản</span>
+              </button>
+            </div>
+          </div>
+        </div>
       ) : (
         <>
           <GameHUD
@@ -1858,6 +2030,15 @@ function MainApp() {
             ridingWith={ridingWith}
             onBoardRide={handleBoardRide}
             onLeaveRide={() => handleLeaveRide()}
+            ridingFerrisWheel={ridingFerrisWheel}
+            ferrisRideSeconds={ferrisRideSeconds}
+            ferrisRewardClaimed={ferrisRewardClaimed}
+            onExitFerrisWheel={handleExitFerrisWheel}
+            gameConfig={gameConfig}
+            isSuperAdmin={isSuperAdmin}
+            onQuickUnlockGame={() =>
+              handleSetGameMaintenance(false, gameConfig.maintenanceMessage)
+            }
           />
 
           <SocialChatDrawer
@@ -1899,6 +2080,8 @@ function MainApp() {
             onCreateStageAward={handleCreateStageAward}
             onDeleteStageAward={handleDeleteStageAward}
             onTeleportToStage={handleTeleportAdminToStage}
+            gameConfig={gameConfig}
+            onSetGameMaintenance={handleSetGameMaintenance}
           />
 
           <ProfileModal
@@ -1962,7 +2145,8 @@ function MainApp() {
               onBuyFood={handleBuyFood}
               onWorkJollibee={handleWorkJollibee}
               onWinNetGame={handleWinNetGame}
-              onParkPlay={handleParkPlay}
+              onBoardFerrisWheel={handleBoardFerrisWheel}
+              onStartParkSlide={handleStartParkSlide}
               onTakeGrabRide={handleTakeGrabRide}
               onAcceptGrabMission={handleAcceptGrabMission}
               onCancelGrabMission={() => setActiveGrabMission(null)}

@@ -213,7 +213,8 @@ export interface InteractiveZone {
     | 'museum_floor1'
     | 'museum_stairs'
     | 'museum_floor2_play'
-    | 'museum_floor2_wall';
+    | 'museum_floor2_wall'
+    | 'ferris_wheel';
   label: string;
   sublabel: string;
   x: number;
@@ -333,6 +334,14 @@ export interface StageAward {
   status: 'pending' | 'claimed';
   published: boolean;
   createdAtMs: number;
+}
+
+export interface GameSystemConfig {
+  id: string;
+  isLocked: boolean;
+  maintenanceMessage: string;
+  updatedByUid: string;
+  updatedByName: string;
 }
 
 export type MuseumSectionId = 'chi_lang' | 'tam_thanh' | 'mac_dynasty' | 'hoang_van_thu';
